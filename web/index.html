@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <link rel="manifest" href="/static/manifest.webmanifest">
   <meta name="theme-color" content="#1e2a6b">
-  <link rel="stylesheet" href="/static/styles.css?v=29">
+  <link rel="stylesheet" href="/static/styles.css?v=30">
   <link rel="stylesheet" href="/static/portada.css?v=1">
 </head>
 <body class="sin-sesion">
@@ -167,13 +167,9 @@
       </a>
       <nav class="tabs" id="tabs" aria-label="Secciones">
         <button data-tab="urgente" class="active"><svg class="i"><use href="#i-home"/></svg>Inicio<b id="n-urgente"></b></button>
-        <button data-tab="agenda"><svg class="i"><use href="#i-calendar"/></svg>Agenda<b id="n-agenda"></b></button>
         <button data-tab="cola"><svg class="i"><use href="#i-layers"/></svg>Vacantes<b id="n-cola" class="soft"></b></button>
         <button data-tab="postulaciones"><svg class="i"><use href="#i-briefcase"/></svg>Postulaciones</button>
-        <button data-tab="piloto"><svg class="i"><use href="#i-sparkle"/></svg>Piloto</button>
-        <button data-tab="bandeja"><svg class="i"><use href="#i-inbox"/></svg>Bandeja</button>
-        <button data-tab="preguntas"><svg class="i"><use href="#i-help"/></svg>Preguntas<b id="n-preguntas" class="warn"></b></button>
-        <button data-tab="sistema"><svg class="i"><use href="#i-gear"/></svg>Sistema</button>
+        <button data-tab="bandeja"><svg class="i"><use href="#i-inbox"/></svg>Correos</button>
       </nav>
       <div class="top-right">
         <button class="connpill" id="connpill" hidden onclick="verConexiones()"></button>
@@ -186,6 +182,7 @@
             <button role="menuitem" onclick="abrirPerfil()"><svg class="i"><use href="#i-user"/></svg>Perfil y documentos<b id="me-alert2" class="me-alert in" hidden>!</b></button>
             <button role="menuitem" onclick="misSesiones()"><svg class="i"><use href="#i-shield"/></svg>Seguridad y sesiones</button>
             <button role="menuitem" id="me-admin" hidden onclick="administrar()"><svg class="i"><use href="#i-gear"/></svg>Administrar cuentas</button>
+            <button role="menuitem" id="me-sistema" hidden onclick="$('#me-menu').hidden=true;openTab('sistema')"><svg class="i"><use href="#i-refresh"/></svg>Sistema y tareas</button>
             <button role="menuitem" id="me-invitar" hidden onclick="invitar()"><svg class="i"><use href="#i-plus"/></svg>Invitar a alguien</button>
             <button role="menuitem" onclick="cerrarSesion()"><svg class="i"><use href="#i-external"/></svg>Cerrar sesión</button>
           </div>
@@ -223,8 +220,8 @@
     </form>
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
-  <script src="/static/demo.js?v=3"></script>
+  <script src="/static/demo.js?v=4"></script>
   <script src="/static/vistas.js?v=2"></script>
-  <script src="/static/app.js?v=41"></script>
+  <script src="/static/app.js?v=42"></script>
 </body>
 </html>

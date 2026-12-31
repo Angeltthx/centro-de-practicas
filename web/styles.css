@@ -350,11 +350,11 @@ code { font: 12.5px/1.5 Consolas, "Cascadia Mono", monospace; background: var(--
   .top-in { padding: 0 14px; gap: 0 10px; height: auto; flex-wrap: wrap; }
   .brand { height: 54px; flex: 1; }
   .top-right { height: 54px; }
-  .tabs { order: 3; flex: 0 0 100%; height: 48px; justify-content: space-between; border-top: 1px solid var(--line); overflow: visible; }
-  .tabs button { flex: 1; justify-content: center; padding: 0; font-size: 0; gap: 0; }
+  .tabs { order: 3; flex: 0 0 100%; height: 56px; justify-content: space-between; border-top: 1px solid var(--line); overflow: visible; }
+  .tabs button { flex: 1; flex-direction: column; justify-content: center; padding: 0; font-size: 11.5px; gap: 3px; }
   .tabs button.active::after { left: 8px; right: 8px; }
   .tabs button .i { width: 21px; height: 21px; }
-  .tabs b { position: absolute; top: 6px; left: 52%; min-width: 17px; height: 17px; font-size: 10px; line-height: 17px; padding: 0 4px; }
+  .tabs b { position: absolute; top: 5px; left: calc(50% + 5px); min-width: 17px; height: 17px; font-size: 10px; line-height: 17px; padding: 0 4px; }
   .running span:last-child { display: none; }
   .connpill .lbl { display: none; }
   .week { overflow-x: auto; grid-template-columns: 30px repeat(7, 76px); -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); padding-right: 30px; }
@@ -407,6 +407,25 @@ input, textarea, select, [contenteditable="true"] { caret-color: var(--accent-2,
 .kpi.click:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 @keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(91, 140, 255, .7); } 100% { box-shadow: 0 0 0 14px rgba(91, 140, 255, 0); } }
 .panel.flash { animation: flash 1.1s ease-out 2; }
+
+/* Volver desde una página de detalle (agenda, preguntas, piloto) */
+.volver { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 6px -4px; padding: 4px 8px 4px 4px; border: 0; border-radius: 8px; background: none;
+  color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.volver:hover { color: var(--ink); background: var(--panel-2); }
+.volver:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+
+@media (max-width: 720px) { #vbox-tareas, #vbox-emp { overflow-x: auto; } }
+
+/* Franja del piloto en Vacantes */
+.franja { display: grid; grid-template-columns: minmax(0, 1fr) 210px auto; align-items: center; gap: 14px 28px; padding: 16px 20px; margin-bottom: 20px; }
+.fr-t { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; font-size: 15px; }
+.fr-s { margin-top: 4px; font-size: 13px; }
+.fr-n { font-size: 13px; }
+.fr-n b { font-size: 18px; }
+.fr-n .pbar { margin-top: 7px; }
+.franja .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 1200px) { .franja { grid-template-columns: minmax(0, 1fr) 210px; } .franja .acts { grid-column: 1 / -1; } }
+@media (max-width: 720px) { .franja { grid-template-columns: minmax(0, 1fr); padding: 16px; } }
 
 /* Piloto automático */
 .pil-meta .big { font: 700 34px/1 var(--font-d); }
@@ -703,7 +722,7 @@ details.panel>summary{cursor:pointer;list-style:none}details.panel>summary::-web
 
 /* Pruebas por presentar */
 .panel.pruebas{border-color:color-mix(in srgb,var(--amber) 35%,var(--line))}
-.prueba{padding:14px 16px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.prueba{padding:14px 20px;border-bottom:1px solid var(--line);display:grid;gap:8px}
 .prueba:last-child{border-bottom:0}
 .prueba.bad{background:var(--red-bg);border-left:3px solid var(--red)}
 .prueba.warn{background:var(--amber-bg);border-left:3px solid var(--amber)}

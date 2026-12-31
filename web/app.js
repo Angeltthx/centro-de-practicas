@@ -117,12 +117,21 @@ function lineaTiempo(a) {
     <p class="muted tl-n">${fin ? "Proceso cerrado." : tope === 0 ? "Esperando respuesta de la empresa." : `Vas en «${ETAPAS[tope][1]}».`} Se actualiza solo cuando llega un correo de la empresa (por ejemplo, una citación a entrevista).</p>`;
 }
 
-// ---------- Pestañas ----------
+// ---------- Secciones ----------
+// 4 secciones en el menú. Lo demás son páginas de detalle: `PADRE` dice bajo cuál sección quedan marcadas y a dónde vuelven.
 const loaders = {};
+const PADRE = { agenda: "urgente", preguntas: "urgente", piloto: "cola" };
+const SECCION = { urgente: "Inicio", cola: "Vacantes" };
+let _tab = "urgente";
+const volver = (name) => `<button class="volver" onclick="openTab('${PADRE[name]}')">${ic("chev-l", "sm")}${SECCION[PADRE[name]]}</button>`;
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => openTab(b.dataset.tab)));
 function openTab(name) {
+  if (!loaders[name] || (name === "sistema" && _usuario?.rol !== "admin")) name = "urgente";
+  if (name !== _tab) window.scrollTo(0, 0);
+  _tab = name;
+  const marcada = PADRE[name] || name;
   document.querySelectorAll("#tabs button").forEach((b) => {
-    const on = b.dataset.tab === name; b.classList.toggle("active", on); on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+    const on = b.dataset.tab === marcada; b.classList.toggle("active", on); on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   });
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === name));
   try { localStorage.setItem("tab", name); } catch {}
@@ -240,14 +249,18 @@ async function verConexiones() {
 
 // ---------- Resumen (contadores y tareas en curso) ----------
 async function loadResumen() {
-  const [r, t, cx] = await Promise.all([api("/resumen"), api("/tareas"), api("/conexiones")]);
+  const [r, t, cx, at, prs] = await Promise.all([api("/resumen"), api("/tareas"), api("/conexiones"), api("/atencion"), api("/pruebas").catch(() => [])]);
+  r._atencion = at; r._pruebas = prs || [];
+  // el correo que trae una prueba ya sale como prueba: se cuenta una sola vez
+  const deCorreo = new Set(r._pruebas.map((x) => x.email_id).filter(Boolean));
+  r.atencion = at.correos.filter((e) => !deCorreo.has(e.id)).length;
   const conn = estadoConexiones(r.config, cx);
   window._conn = conn; window._connRevisando = cx.revisando;
   r._conn = conn; r._tareas = t; window._cfg = r.config;
   const caida = (x) => x.estado === "caida" || x.estado === "sin_configurar";
   r._correoCaido = conn.filter((x) => x.correo && caida(x));
   r._portalCaido = conn.filter((x) => !x.correo && x.k !== "cv" && x.estado === "caida");
-  r._pend = r.atencion + r.manuales + r.preguntas + r._correoCaido.length + r._portalCaido.length + (r.config.pendientes_perfil.length ? 1 : 0);
+  r._pend = r.atencion + r._pruebas.length + at.cuentas.length + r.manuales + r.preguntas + r._correoCaido.length + r._portalCaido.length + (r.config.pendientes_perfil.length ? 1 : 0);
   const revisables = conn.filter((x) => x.estado !== "manual");
   const okN = revisables.filter((x) => x.ok).length;
   const pill = $("#connpill");
@@ -260,9 +273,7 @@ async function loadResumen() {
   const faltaPerfil = r.config.pendientes_perfil.length + (r.config.cv ? 0 : 1);
   ["#me-alert", "#me-alert2"].forEach((s) => { $(s).hidden = !faltaPerfil; });
   $("#me-btn").setAttribute("aria-label", faltaPerfil ? `Tu cuenta: faltan ${faltaPerfil} datos en tu perfil` : "Tu cuenta");
-  $("#n-agenda").textContent = r.agenda_7d || "";
   $("#n-cola").textContent = r.cola || "";
-  $("#n-preguntas").textContent = r.preguntas || "";
   const run = r.tareas_en_curso;
   $("#running").hidden = !run.length;
   $("#running-txt").textContent = run.map((t) => TAREA_TXT[t] || t).join(", ");
@@ -271,8 +282,9 @@ async function loadResumen() {
 
 // ---------- Inicio ----------
 loaders.urgente = async () => {
-  const [r, a, evs, apps, m, prs, pp] = await Promise.all([loadResumen(), api("/atencion"), api("/agenda"),
-    api("/postulaciones"), api("/metricas"), api("/pruebas").catch(() => []), api("/primeros-pasos").catch(() => null)]);
+  const [r, evs, apps, m, pp] = await Promise.all([loadResumen(), api("/agenda"),
+    api("/postulaciones"), api("/metricas"), api("/primeros-pasos").catch(() => null)]);
+  const a = r._atencion, prs = r._pruebas;
   const t = r._tareas;
   const p = r.postulaciones;
   const activas = (p.enviada || 0) + (p.vista || 0) + (p.prueba || 0) + (p.entrevista || 0);
@@ -284,14 +296,16 @@ loaders.urgente = async () => {
   const c = r.config;
   const caido = r._correoCaido;
   const sinCorreo = caido.length === 2;
-  const pend = r._pend + a.cuentas.length;
+  const pend = r._pend;
   const limites = a.correos.filter((e) => e.deadline && d(e.deadline) >= now).sort((x, y) => d(x.deadline) - d(y.deadline));
   const diaCon = (lista, campo) => Array.from({ length: 7 }, (_, i) => { const dd = new Date(hoy0); dd.setDate(hoy0.getDate() + i);
     return lista.some((x) => sameDay(d(x[campo]), dd)); });
   const dotsInt = diaCon(evs, "start");
   const buckets = [0, 1, 2].map((i) => limites.some((e) => { const h = (d(e.deadline) - now) / 36e5; return h >= i * 24 && h < (i + 1) * 24; }));
   const espera = [
-    r.atencion && `${r.atencion} correos`, r.manuales && `${r.manuales} postulaciones`, r.preguntas && `${r.preguntas} preguntas`,
+    prs.length && `${prs.length} ${prs.length === 1 ? "prueba" : "pruebas"}`,
+    r.atencion && `${r.atencion} ${r.atencion === 1 ? "correo" : "correos"}`, r.manuales && `${r.manuales} ${r.manuales === 1 ? "postulación" : "postulaciones"}`,
+    r.preguntas && `${r.preguntas} ${r.preguntas === 1 ? "pregunta" : "preguntas"}`,
     caido.length && `${caido.length} ${caido.length === 1 ? "cuenta" : "cuentas"} de correo`,
     r._portalCaido.length && `${r._portalCaido.length} ${r._portalCaido.length === 1 ? "portal desconectado" : "portales desconectados"}`,
     c.pendientes_perfil.length && "datos de perfil",
@@ -328,47 +342,48 @@ loaders.urgente = async () => {
         ${semanas.length ? `<span class="kbars" title="Postulaciones por semana">${semanas.map(([w, n]) => `<span style="height:${Math.max(12, (n / maxS) * 100)}%" title="${esc(w)}: ${n}"></span>`).join("")}</span>` : ""}</div></div>
   </div>`;
 
-  // Columna principal: lo que requiere atención
-  let att = caido.map((x) => `<div class="item urgent">${conIco(x.k)}<div class="body">
+  // Una sola lista con todo lo que depende de ti: lo desconectado, lo que vence primero y luego lo demás
+  const conPrueba = new Set(prs.map((x) => x.email_id).filter(Boolean));
+  const cola = [];
+  const poner = (orden, vence, html) => cola.push({ orden, vence: vence ? +d(vence) : 0, html });
+  const conFecha = (f, sinFecha) => (!f ? sinFecha : d(f) >= now ? 2 : 8);   // lo ya vencido va al final
+  caido.forEach((x) => poner(0, null, `<div class="item urgent">${conIco(x.k)}<div class="body">
       <div class="t">${x.n} no está conectado</div>
       <div class="s">${x.falta}. Mientras tanto, las respuestas de las empresas que lleguen ahí no aparecen en este panel.</div>
-      <div class="acts"><button class="btn sm primary" onclick="conectar('${x.k}')">${ic("link")}Conectar ahora</button></div></div></div>`).join("");
-  att += r._portalCaido.map((x) => `<div class="item urgent">${conIco(x.k)}<div class="body">
+      <div class="acts"><button class="btn sm primary" onclick="conectar('${x.k}')">${ic("link")}Conectar ahora</button></div></div></div>`));
+  r._portalCaido.forEach((x) => poner(0, null, `<div class="item urgent">${conIco(x.k)}<div class="body">
       <div class="t">${x.n} se desconectó</div>
       <div class="s">${esc(x.detalle)}${x.caida_desde ? ` (desde ${hace(x.caida_desde)})` : ""}. Mientras tanto el programa no puede ${esc((x.para || "usarlo").toLowerCase())}.</div>
-      <div class="acts"><button class="btn sm primary" onclick="conectar('${x.k}')">${ic("link")}Conectar ahora</button></div></div></div>`).join("");
-  if (c.pendientes_perfil.length) {
-    const soloDocs = c.pendientes_perfil.every((x) => PEND_TXT[x]);
-    att += `<div class="item"><div class="notice" style="flex:1">${ic("alert")}<div><b>${c.pendientes_perfil.length === 1 ? "Falta 1 dato" : `Faltan ${c.pendientes_perfil.length} datos`} en tu perfil.</b>
-      Mientras falten, las postulaciones que los pidan se quedan esperando por ti.
-      <div class="chips">${c.pendientes_perfil.map((x) => `<span class="chip warn">${esc(pendTxt(x))}</span>`).join("")}</div>
-      <div class="acts"><button class="btn sm primary" onclick="abrirPerfil('${soloDocs ? "pf-documentos" : ""}')">${ic(soloDocs ? "plus" : "user")}${soloDocs ? "Subir en tu perfil" : "Completar en tu perfil"}</button></div></div></div></div>`;
-  }
-  att += a.correos.map(emailItem).join("");
-  att += a.postulaciones_manuales.map(jobItem).join("");
-  att += a.cuentas.map((x) => `<div class="item">${avatar(x.portal_key)}<div class="body"><div class="t">Inicia sesión en ${esc(x.portal_key)}</div>
-      <div class="s">${esc(x.last_error || "El portal pide que entres tú")}</div>
-      ${x.login_url ? `<div class="acts"><a class="btn sm primary" href="${esc(x.login_url)}" target="_blank" rel="noopener">${ic("external")}Abrir portal</a></div>` : ""}</div></div>`).join("");
-  if (r.preguntas) {
-    att += `<div class="item"><span class="av" style="background:var(--panel-2);color:var(--amber)">${ic("help")}</span><div class="body">
+      <div class="acts"><button class="btn sm primary" onclick="conectar('${x.k}')">${ic("link")}Conectar ahora</button></div></div></div>`));
+  window._prs = Object.fromEntries(prs.map((x) => [x.id, x]));
+  prs.forEach((x) => poner(conFecha(x.fecha_limite, 3), x.fecha_limite, pruebaItem(x)));
+  if (r.preguntas) poner(4, null, `<div class="item"><span class="av" style="background:var(--amber-bg);color:var(--amber)">${ic("help")}</span><div class="body">
       <div class="t">${r.preguntas} ${r.preguntas === 1 ? "pregunta" : "preguntas"} de formularios sin responder</div>
       <div class="s">Respóndelas una vez y quedan guardadas para siempre.</div>
-      <div class="acts"><button class="btn sm" onclick="openTab('preguntas')">Responder</button></div></div></div>`;
+      <div class="acts"><button class="btn sm primary" onclick="openTab('preguntas')">${ic("help")}Responder</button></div></div></div>`);
+  if (c.pendientes_perfil.length) {
+    const soloDocs = c.pendientes_perfil.every((x) => PEND_TXT[x]);
+    poner(5, null, `<div class="item"><div class="notice" style="flex:1">${ic("alert")}<div><b>${c.pendientes_perfil.length === 1 ? "Falta 1 dato" : `Faltan ${c.pendientes_perfil.length} datos`} en tu perfil.</b>
+      Mientras falten, las postulaciones que los pidan se quedan esperando por ti.
+      <div class="chips">${c.pendientes_perfil.map((x) => `<span class="chip warn">${esc(pendTxt(x))}</span>`).join("")}</div>
+      <div class="acts"><button class="btn sm primary" onclick="abrirPerfil('${soloDocs ? "pf-documentos" : ""}')">${ic(soloDocs ? "plus" : "user")}${soloDocs ? "Subir en tu perfil" : "Completar en tu perfil"}</button></div></div></div></div>`);
   }
-  const nadaCorreo = !a.correos.length && !a.postulaciones_manuales.length && !a.cuentas.length;
-  if (nadaCorreo && !caido.length) {
-    att += empty("check", "Ningún correo ni postulación espera por ti", "Cuando una empresa te escriba, aparece aquí con su fecha límite.", "ok");
-  }
+  a.correos.filter((e) => !conPrueba.has(e.id)).forEach((e) => poner(e.pinned ? 1 : conFecha(e.deadline, 6), e.deadline, emailItem(e)));
+  a.postulaciones_manuales.forEach((j) => poner(7, null, jobItem(j)));
+  a.cuentas.forEach((x) => poner(7, null, `<div class="item">${avatar(x.portal_key)}<div class="body"><div class="t">Inicia sesión en ${esc(x.portal_key)}</div>
+      <div class="s">${esc(x.last_error || "El portal pide que entres tú")}</div>
+      ${x.login_url ? `<div class="acts"><a class="btn sm primary" href="${esc(x.login_url)}" target="_blank" rel="noopener">${ic("external")}Abrir portal</a></div>` : ""}</div></div>`));
+  const att = cola.sort((x, y) => x.orden - y.orden || x.vence - y.vence).map((x) => x.html).join("")
+    || empty("check", "Nada espera por ti", "Cuando una empresa te escriba o te mande una prueba, aparece aquí con su fecha límite.", "ok");
 
-  h += `<div class="grid g-main home"><div class="stack">${panelPruebas(prs)}
-      <div class="panel o1"><div class="panel-h"><h2>${ic("bell")}Requiere tu atención</h2>
-        <button class="btn ghost sm" onclick="openTab('bandeja')">Ver bandeja</button></div>
+  h += `<div class="grid g-main home"><div class="stack">
+      <div class="panel o1"><div class="panel-h"><h2>${ic("bell")}Te toca a ti</h2>
+        <button class="btn ghost sm" onclick="openTab('bandeja')">Ver correos</button></div>
         <div class="panel-b flush list" id="att-list">${att}</div></div>
       ${recientes(apps)}
     </div>
     <div class="stack">
       ${semana(evs, a.correos)}
-      ${embudo(p, m)}
       ${conexiones(r._conn, t)}
     </div></div>`;
 
@@ -391,23 +406,20 @@ function urgenciaPrueba(p) {
   if (h <= 72) return ["warn", `Vence en ${countdown(p.fecha_limite)}`, fmt(p.fecha_limite)];
   return ["blue", `Vence en ${countdown(p.fecha_limite)}`, fmt(p.fecha_limite)];
 }
-function panelPruebas(prs) {
-  if (!prs || !prs.length) return "";
-  window._prs = Object.fromEntries(prs.map((p) => [p.id, p]));
-  return `<div class="panel pruebas"><div class="panel-h"><h2>${ic("file")}Pruebas por presentar</h2><span class="meta muted num">${prs.length}</span></div>
-    <div class="panel-b flush">${prs.map((p) => { const [tono, cuando, detalle] = urgenciaPrueba(p);
-      return `<div class="prueba ${tono}">
-        <div class="pr-top">${avatar(p.empresa)}<div class="pr-tx"><b>${esc(p.empresa)}</b>
-          <span class="muted">${esc(p.vacante || "")}${p.plataforma ? ` · ${esc(p.plataforma)}` : ""}</span></div>
-          <div class="pr-cuando"><span class="chip ${tono}">${ic("clock", "sm")}${esc(cuando)}</span><span class="muted">${esc(detalle)}</span></div></div>
-        ${p.duracion || p.requisitos ? `<div class="pr-req">${ic("alert", "sm")}<span>${esc([p.duracion, p.requisitos].filter(Boolean).join(" · "))}</span></div>` : ""}
-        <div class="acts">
-          ${p.enlace ? `<a class="btn sm primary" href="${esc(p.enlace)}" target="_blank" rel="noopener">${ic("external")}Abrir la prueba</a>` : ""}
-          ${p.usuario ? `<button class="btn sm" onclick="copiarPrueba(${p.id},'usuario')">${ic("user")}Copiar usuario</button>` : ""}
-          ${p.tiene_clave ? `<button class="btn sm" onclick="copiarPrueba(${p.id},'clave')">${ic("shield")}Copiar clave</button>` : ""}
-          <button class="btn sm ghost" onclick="pruebaPresentada(${p.id})">${ic("check")}Ya la presenté</button>
-        </div></div>`; }).join("")}</div>
-    <div class="toolbar muted" style="border-top:1px solid var(--line);font-size:12.5px">Te aviso en Windows 2 días antes, 1 día antes y el mismo día. Las que no tienen fecha, una vez al día.</div></div>`;
+function pruebaItem(p) {
+  const [tono, cuando, detalle] = urgenciaPrueba(p);
+  return `<div class="prueba ${tono}">
+    <div class="pr-top">${avatar(p.empresa)}<div class="pr-tx"><b>Prueba de ${esc(p.empresa)}</b>
+      <span class="muted">${esc([p.vacante, p.plataforma].filter(Boolean).join(" · "))}</span></div>
+      <div class="pr-cuando"><span class="chip ${tono}">${ic("clock", "sm")}${esc(cuando)}</span><span class="muted">${esc(detalle)}</span></div></div>
+    ${p.duracion || p.requisitos ? `<div class="pr-req">${ic("alert", "sm")}<span>${esc([p.duracion, p.requisitos].filter(Boolean).join(" · "))}</span></div>` : ""}
+    <div class="acts">
+      ${p.enlace ? `<a class="btn sm primary" href="${esc(p.enlace)}" target="_blank" rel="noopener">${ic("external")}Abrir la prueba</a>` : ""}
+      ${p.email_id ? `<button class="btn sm" onclick="verCorreo(${p.email_id})">${ic("mail")}Ver correo</button>` : ""}
+      ${p.usuario ? `<button class="btn sm" onclick="copiarPrueba(${p.id},'usuario')">${ic("user")}Copiar usuario</button>` : ""}
+      ${p.tiene_clave ? `<button class="btn sm" onclick="copiarPrueba(${p.id},'clave')">${ic("shield")}Copiar clave</button>` : ""}
+      <button class="btn sm ghost" onclick="pruebaPresentada(${p.id})">${ic("check")}Ya la presenté</button>
+    </div></div>`;
 }
 async function copiarPrueba(id, que) {
   try {
@@ -529,9 +541,10 @@ function semana(evs, correos) {
     </div>`;
   }
   return `<div class="panel o2"><div class="panel-h"><h2>${ic("calendar")}Próximos 7 días</h2>
-      <div class="legend"><span><i class="dot ok"></i>Entrevista</span><span><i class="dot bad"></i>Vence</span></div></div>
+      <button class="btn ghost sm" onclick="openTab('agenda')">Ver todo el calendario</button></div>
     <div class="panel-b"><div class="week">${cols}</div>
-    ${total ? "" : `<p class="muted" style="margin:12px 0 0;font-size:12.5px">Sin entrevistas ni fechas límite esta semana.</p>`}</div></div>`;
+    ${total ? `<div class="legend" style="margin-top:12px"><span><i class="dot ok"></i>Entrevista</span><span><i class="dot bad"></i>Vence</span></div>`
+      : `<p class="muted" style="margin:12px 0 0;font-size:12.5px">Sin entrevistas ni fechas límite esta semana.</p>`}</div></div>`;
 }
 
 function embudo(p, m) {
@@ -539,7 +552,7 @@ function embudo(p, m) {
   const max = Math.max(1, ...orden.map((s) => p[s] || 0));
   const pct = Math.round(m.tasa_respuesta);
   const C = 2 * Math.PI * 34;
-  return `<div class="panel o3"><div class="panel-h"><h2>${ic("briefcase")}Tus postulaciones</h2><span class="meta muted num">${m.total} en total</span></div>
+  return `<div class="panel o3"><div class="panel-h"><h2>${ic("briefcase")}En qué van</h2><span class="meta muted num">${m.total} en total</span></div>
     <div class="panel-b"><div class="funnel">${orden.map((s) => `<div class="fr"><span class="l">${STATUS_TXT[s]}</span>
       <span class="track"><span style="width:${((p[s] || 0) / max) * 100}%;background:${STATUS_COLOR[s]}"></span></span><span class="v">${p[s] || 0}</span></div>`).join("")}</div>
     <div class="ring-wrap"><svg class="ring" viewBox="0 0 84 84" role="img" aria-label="${pct}% con respuesta">
@@ -578,7 +591,7 @@ function conexiones(rows, t) {
     <div class="panel-b"><div class="conn">${rows.map((x) => `<button class="c" title="${esc(x.detalle || "")}" onclick="verConexiones()">${conIco(x.k, "sm")}<span class="n">${x.n}</span><i class="dot ${x.dot}"></i><span class="st">${x.st}</span></button>`).join("")}</div>
     <p class="muted" style="margin:8px 0 0;font-size:12.5px">${window._connRevisando ? "Revisando ahora…" : ult ? `Revisado ${hace(ult)} · se revisa cada 3 horas` : "Aún sin revisar"}
       · <a href="#" onclick="revisarConexiones();return false">Revisar ahora</a></p></div>
-    <div class="panel-h" style="border-top:1px solid var(--line)"><h2>${ic("refresh")}Actividad</h2><button class="btn ghost sm" onclick="openTab('sistema')">Ver todo</button></div>
+    <div class="panel-h" style="border-top:1px solid var(--line)"><h2>${ic("refresh")}Actividad</h2>${_usuario?.rol === "admin" ? `<button class="btn ghost sm" onclick="openTab('sistema')">Ver todo</button>` : ""}</div>
     <div class="panel-b"><div class="feed">${feed || `<p class="muted" style="margin:0">Aún no ha corrido ninguna tarea.</p>`}</div></div></div>`;
 }
 
@@ -742,7 +755,7 @@ async function hecho(id) { await api(`/correos/${id}/hecho`, { method: "POST" })
 // ---------- Agenda ----------
 loaders.agenda = async () => {
   const [evs] = await Promise.all([api("/agenda"), loadResumen()]);
-  let h = `<div class="page-head"><div><h1>Agenda</h1><div class="sub">Entrevistas, pruebas y reuniones de trabajo que llegaron por correo, y lo que agregues tú.</div></div>
+  let h = `<div class="page-head"><div>${volver("agenda")}<h1>Agenda</h1><div class="sub">Entrevistas, pruebas y reuniones de trabajo que llegaron por correo, y lo que agregues tú.</div></div>
     <div class="actions"><button class="btn primary" onclick="nuevoEvento()">${ic("plus")}Agregar evento</button></div></div><div class="panel">`;
   if (!evs.length) h += empty("calendar", "No hay compromisos de trabajo agendados", "Cuando una empresa te invite, el programa la agenda aquí sola.");
   let last = "";
@@ -793,7 +806,7 @@ const FILTRO_AYUDA = {
   descartada: "El filtro la sacó (otra carrera, solo SENA, senior, otra ciudad…)",
 };
 loaders.cola = async () => {
-  const [jobs] = await Promise.all([api(`/cola?filtro=apta,por_verificar,confidencial,descartada&estado=${Object.keys(COLA_ESTADO).join(",")}`), loadResumen()]);
+  const [jobs, pil] = await Promise.all([api(`/cola?filtro=apta,por_verificar,confidencial,descartada&estado=${Object.keys(COLA_ESTADO).join(",")}`), api("/piloto").catch(() => null), loadResumen()]);
   const v = vista("cola", { estado: "nuevo", filtro: "sirve", orden: "puntaje" });
   v.data = jobs;
   VCFG.cola = {
@@ -830,9 +843,11 @@ loaders.cola = async () => {
       <p><b>Filtro:</b> ${Object.entries(FILTRO_TXT).map(([k, l]) => `<b>${l}</b>: ${FILTRO_AYUDA[k]}`).join(" · ")}.</p>`,
   };
   $("#cola").innerHTML = `<div class="page-head"><div><h1>Vacantes</h1><div class="sub">Lo que encontró la búsqueda. El piloto automático aprueba solo las que encajan; aquí ves todas.</div></div>
-    <div class="actions"><button class="btn primary" onclick="buzon()">${ic("plus")}Agregar publicación</button>
+    <div class="actions"><button class="btn" onclick="buzon()">${ic("plus")}Agregar publicación</button>
       <button class="btn" data-task="buscar">${ic("search")}Buscar ahora</button></div></div>
+    <div id="piloto-franja"></div>
     <div class="panel"><div id="vbox-cola"></div></div>`;
+  if (pil) pintarFranja(pil);
   montarVista("cola");
   bindTasks($("#cola"));
 };
@@ -988,7 +1003,8 @@ const STATUS_AYUDA = { enviada: "La empresa la recibió; aún no hay respuesta",
   prueba: "Te mandaron una prueba", entrevista: "Te citaron a entrevista", oferta: "Te hicieron una oferta",
   rechazada: "No siguió el proceso", sin_respuesta: "Más de 10 días sin respuesta", retirada: "Te retiraste" };
 loaders.postulaciones = async () => {
-  const [apps] = await Promise.all([api("/postulaciones"), loadResumen()]);
+  const [apps, m, r] = await Promise.all([api("/postulaciones"), api("/metricas"), loadResumen()]);
+  const sem = Object.entries(m.por_semana), maxS = Math.max(1, ...sem.map(([, n]) => n));
   window._apps = Object.fromEntries(apps.map((a) => [a.id, a]));
   const v = vista("post", {});
   v.data = apps;
@@ -1004,13 +1020,13 @@ loaders.postulaciones = async () => {
       { k: "portal", label: "Por dónde", todos: "Todos", valor: (a) => a.portal },
     ],
     render: (pag) => `<table class="tbl"><thead><tr><th>Empresa y cargo</th><th class="hide-sm" title="Portal o medio por el que te postulaste">Por dónde</th>
-      <th title="En qué va el proceso">Estado</th><th class="hide-sm" title="Cuándo te postulaste">Postulado</th><th class="r" title="Último cambio de estado">Última novedad</th></tr></thead><tbody>
+      <th title="En qué va el proceso">Estado</th><th class="hide-sm" title="Cuándo te postulaste">Postulado</th><th class="r hide-sm" title="Último cambio de estado">Última novedad</th></tr></thead><tbody>
       ${pag.map((a) => `<tr class="click" tabindex="0" onclick="verPost(${a.id})" onkeydown="if(event.key==='Enter')verPost(${a.id})">
         <td><div class="who">${avatar(a.company_name)}<span style="min-width:0"><span class="t">${esc(a.company_name)}</span><span class="s" style="display:block">${esc(a.title).slice(0, 80)}</span><span class="area-mini">${areaChip(a.area)}</span></span></div></td>
         <td class="m hide-sm">${esc(a.portal_txt || a.portal || "")}${(a.tambien || []).length ? `<span class="mas-portales" title="También: ${esc(a.tambien.map((x) => x.portal).join(", "))}">+${a.tambien.length}</span>` : ""}</td>
         <td><span class="chip ${STATUS_TONE[a.status] || ""}" title="${esc(STATUS_AYUDA[a.status] || "")}"><i class="dot" style="background:${STATUS_COLOR[a.status]}"></i>${esc(STATUS_TXT[a.status] || a.status)}</span></td>
         <td class="m num hide-sm">${a.applied_at ? fmtDate(a.applied_at) : "—"}</td>
-        <td class="m num r">${a.last_update_at ? hace(a.last_update_at) : "—"}</td></tr>`).join("")}</tbody></table>`,
+        <td class="m num r hide-sm">${a.last_update_at ? hace(a.last_update_at) : "—"}</td></tr>`).join("")}</tbody></table>`,
     vacio: ["send", "No hay postulaciones con estos filtros", ""],
     ayuda: `<p>Cada fila es una postulación tuya, hecha por el programa o a mano. Toca una para ver su historial.</p>
       <p>${STATUS.map((x) => `<b>${STATUS_TXT[x]}</b>: ${STATUS_AYUDA[x]}`).join(" · ")}.</p>`,
@@ -1027,7 +1043,13 @@ loaders.postulaciones = async () => {
       <button role="tab" aria-selected="${postModo === "tabla"}" class="${postModo === "tabla" ? "on" : ""}" onclick="postModo='tabla';loaders.postulaciones()">Tabla</button>
       <button role="tab" aria-selected="${postModo === "tablero"}" class="${postModo === "tablero" ? "on" : ""}" onclick="postModo='tablero';loaders.postulaciones()">Por estado</button></div>
       <button class="btn primary" onclick="nuevaPost()">${ic("plus")}Agregar a mano</button></div></div>
-    ${postModo === "tabla" ? `<div class="panel"><div id="vbox-post"></div></div>` : tablero}`;
+    ${postModo === "tabla" ? `<div class="panel"><div id="vbox-post"></div></div>` : tablero}
+    <div class="grid g-main mt">
+      <div class="panel"><div class="panel-h"><h2>Postulaciones por semana</h2><span class="meta muted num">${m.total} en total · ${m.tasa_respuesta}% con respuesta</span></div>
+        <div class="panel-b">${sem.length ? `<div class="bars">${sem.map(([, n]) => `<div class="bar"><b>${n}</b><i style="height:${(n / maxS) * 100}%"></i></div>`).join("")}</div>
+          <div class="bar-l">${sem.map(([w]) => `<span>${esc(w.replace(/^\d{4}-S/, "Sem "))}</span>`).join("")}</div>` : `<p class="muted">Sin datos todavía.</p>`}</div></div>
+      ${embudo(r.postulaciones, m)}
+    </div>`;
   if (postModo === "tabla") montarVista("post");
 };
 function verPost(id) {
@@ -1073,21 +1095,13 @@ const RES = { enviada: ["ok", "check", "Enviada"], atencion: ["warn", "alert", "
 const FASES = [["buscar", "Buscar vacantes nuevas"], ["escoger", "Escoger las afines"], ["postular", "Postularme una por una"]];
 const minDesde = (iso) => Math.max(0, Math.round((Date.now() - d(iso)) / 60000));
 let pilForm = null;
-loaders.piloto = async () => {
-  const [p] = await Promise.all([api("/piloto"), loadResumen()]);
+// Estado de la jornada de hoy en palabras (lo usan la franja de Vacantes y la página del piloto)
+function estadoJornada(p) {
   const c = p.config, J = p.jornada || {};
-  pilForm = { activo: c.activo, max_por_dia: c.max_por_dia, hora: c.hora, minuto: c.minuto, puntaje_minimo: c.puntaje_minimo, portales: [...c.portales] };
   const env = p.enviadas_hoy, meta = c.max_por_dia, pct = meta ? Math.min(100, (env / meta) * 100) : 0;
   const trabajando = J.estado === "trabajando" || p.en_curso.includes("jornada");
   const ocupado = trabajando || p.en_curso.some((t) => ["buscar", "piloto", "postular"].includes(t));
-  const items = [...(J.items || [])], aten = items.filter((x) => x.resultado === "atencion");
-  // las enviadas hoy fuera de la jornada (antes de empezar, o a mano) también salen en la lista
-  const yaEnLista = new Set(items.filter((x) => x.resultado === "enviada").map((x) => x.empresa));
-  p.hoy.enviadas.filter((a) => !yaEnLista.has(a.empresa)).forEach((a) => items.unshift({ empresa: a.empresa, cargo: a.cargo,
-    portal: a.portal || "", resultado: "enviada", hora: a.hora }));
   const horaJ = horaTxt(c.hora, c.minuto);
-
-  // estado grande de la jornada
   let chip, titulo, sub;
   if (trabajando) { chip = ["blue", "Trabajando"]; titulo = "Me estoy postulando"; sub = `Empecé ${J.inicio ? `a las ${hora(J.inicio)}` : "hace un momento"} · esta página se actualiza sola`; }
   else if (J.estado === "completa") { chip = ["ok", "Completa"]; titulo = "Jornada de hoy completa"; sub = `Terminé a las ${hora(J.fin)} · la próxima: ${cuando(p.proximas.jornada)}`; }
@@ -1096,6 +1110,45 @@ loaders.piloto = async () => {
   else if (!p.listo.ok) { chip = ["warn", "Falta tu perfil"]; titulo = "Todavía no puedo postularme por ti"; sub = `${p.listo.motivo.replace(/^./, (x) => x.toUpperCase())}. Complétalo en Perfil y documentos y enciende el piloto.`; }
   else if (!c.activo) { chip = ["", "Pausado"]; titulo = "El piloto está pausado"; sub = "No se postula solo. Puedes darle Postularme ahora cuando quieras."; }
   else { chip = ["", "Esperando"]; titulo = `Empiezo ${cuando(p.proximas.jornada)}`; sub = `Cada día a las ${horaJ} busco y me postulo hasta llegar a ${meta}. El PC tiene que estar prendido; si está apagado a esa hora, empiezo apenas lo prendas.`; }
+  return { env, meta, pct, trabajando, ocupado, horaJ, chip, titulo, sub };
+}
+// Franja del piloto arriba de Vacantes: cómo va el día, encender o pausar, y la puerta a los ajustes
+function pintarFranja(p) {
+  const caja = $("#piloto-franja"); if (!caja) return;
+  const e = estadoJornada(p), activo = p.config.activo;
+  caja.innerHTML = `<div class="panel franja">
+      <div class="fr-tx"><div class="fr-t">${ic("sparkle")}<b>${esc(e.titulo)}</b><span class="chip ${e.chip[0]}">${e.chip[1]}</span></div>
+        <div class="muted fr-s">${esc(e.trabajando && p.jornada.actual ? `${p.jornada.actual.empresa}: ${p.jornada.actual.paso || "trabajando…"}` : e.sub || "")}</div></div>
+      <div class="fr-n"><span><b class="num">${e.env}</b> <span class="muted">de ${e.meta} enviadas hoy</span></span>
+        <div class="pbar" role="progressbar" aria-label="Postulaciones de hoy" aria-valuemin="0" aria-valuenow="${e.env}" aria-valuemax="${e.meta}"><span style="width:${e.pct}%"></span></div></div>
+      <div class="acts">
+        <button class="btn primary" ${e.ocupado ? "disabled" : ""} onclick="pilEjecutar('completo')">${e.ocupado ? `<span class="spin" aria-hidden="true"></span>Trabajando…` : `${ic("send")}Postularme ahora`}</button>
+        <button class="btn" onclick="pilEncender(${!activo}, this)">${activo ? "Pausar piloto" : "Encender piloto"}</button>
+        <button class="btn ghost" onclick="openTab('piloto')">${ic("gear")}Detalle y ajustes</button></div></div>`;
+  clearTimeout(window._franT);
+  if (e.ocupado) window._franT = setTimeout(async () => {
+    if (_tab !== "cola") return;
+    try { pintarFranja(await api("/piloto")); } catch {}
+  }, 3000);
+}
+async function pilEncender(activo, btn) {
+  btn.disabled = true;
+  try {
+    const r = await api("/piloto", { method: "PUT", body: { activo } });
+    toast(activo ? `Piloto encendido: se postula cada día a las ${horaTxt(r.config.hora, r.config.minuto)}` : "Piloto pausado: no se postula solo");
+    pintarFranja(await api("/piloto"));
+  } catch (e) { btn.disabled = false; toast("No pude cambiarlo: " + e.message.slice(0, 80)); }
+}
+loaders.piloto = async () => {
+  const [p] = await Promise.all([api("/piloto"), loadResumen()]);
+  const c = p.config, J = p.jornada || {};
+  pilForm = { activo: c.activo, max_por_dia: c.max_por_dia, hora: c.hora, minuto: c.minuto, puntaje_minimo: c.puntaje_minimo, portales: [...c.portales] };
+  const { env, meta, pct, trabajando, ocupado, horaJ, chip, titulo, sub } = estadoJornada(p);
+  const items = [...(J.items || [])], aten = items.filter((x) => x.resultado === "atencion");
+  // las enviadas hoy fuera de la jornada (antes de empezar, o a mano) también salen en la lista
+  const yaEnLista = new Set(items.filter((x) => x.resultado === "enviada").map((x) => x.empresa));
+  p.hoy.enviadas.filter((a) => !yaEnLista.has(a.empresa)).forEach((a) => items.unshift({ empresa: a.empresa, cargo: a.cargo,
+    portal: a.portal || "", resultado: "enviada", hora: a.hora }));
 
   const faseIdx = FASES.findIndex(([k]) => k === J.fase);
   const fases = (trabajando || J.estado) ? `<ol class="jfases">${FASES.map(([k, t], n) => {
@@ -1123,7 +1176,7 @@ loaders.piloto = async () => {
   const lista = items.length ? [...aten, ...items.filter((x) => x.resultado !== "atencion").sort((x, y) => (y.hora || "").localeCompare(x.hora || ""))].map(fila).join("")
     : empty("send", trabajando ? "Todavía no he terminado ninguna" : "Hoy todavía no me he postulado", trabajando ? "Aquí aparecen a medida que las termino." : "");
 
-  $("#piloto").innerHTML = `<div class="page-head"><div><h1>Piloto automático</h1>
+  $("#piloto").innerHTML = `<div class="page-head"><div>${volver("piloto")}<h1>Piloto automático</h1>
       <div class="sub">${c.activo ? `Cada día a las ${horaJ} se postula hasta llegar a ${meta}.` : "Pausado: no se postula solo."}</div></div>
     <div class="actions"><button class="btn primary" ${ocupado ? "disabled" : ""} onclick="pilEjecutar('completo')">${ocupado ? `<span class="spin" aria-hidden="true"></span>Trabajando…` : `${ic("send")}Postularme ahora`}</button></div></div>
 
@@ -1168,7 +1221,7 @@ loaders.piloto = async () => {
           <div class="field"><span class="lab">En qué portales se postula solo</span>
             ${Object.entries(p.portales_disponibles).map(([k, l]) => `<label class="chk" style="display:flex;margin:6px 0"><input type="checkbox" ${c.portales.includes(k) ? "checked" : ""}
               onchange="pilPortal('${k}', this.checked)"> ${esc(l)}</label>`).join("")}
-            <span class="hint">LinkedIn no aparece porque allí el clic final de enviar siempre lo das tú.</span></div>
+            <span class="hint">Las que no pueda terminar solo quedan en Inicio, en «Te toca a ti».</span></div>
 
           <div class="acts"><button id="pil-save" class="btn primary" disabled onclick="pilGuardar(this)">${ic("check")}Guardar cambios</button>
             <button class="btn ghost" onclick="loaders.piloto()">Deshacer</button></div>
@@ -1176,7 +1229,7 @@ loaders.piloto = async () => {
     </div>`;
   clearTimeout(window._pilT);
   if (ocupado) window._pilT = setTimeout(() => {
-    if (document.querySelector("#tabs button.active")?.dataset.tab === "piloto" && !document.querySelector("dialog[open]") && $("#pil-save")?.disabled) loaders.piloto();
+    if (_tab === "piloto" && !document.querySelector("dialog[open]") && $("#pil-save")?.disabled) loaders.piloto();
   }, 3000);
 };
 function pilSucio() { const b = $("#pil-save"); if (b) b.disabled = false; }
@@ -1187,10 +1240,10 @@ async function pilGuardar(btn) {
   catch (e) { btn.disabled = false; toast("No pude guardar: " + e.message.slice(0, 80)); }
 }
 async function pilEjecutar(modo) {
-  document.querySelectorAll("#piloto .runcard, #piloto .page-head .btn").forEach((b) => (b.disabled = true));
+  document.querySelectorAll("#piloto .runcard, #piloto .page-head .btn, #piloto-franja .btn.primary").forEach((b) => (b.disabled = true));
   const r = await api("/piloto/ejecutar", { method: "POST", body: { modo } }).catch(() => ({}));
   toast(r.iniciada ? "Empecé. Aquí ves en qué voy." : "Ya está trabajando, espera a que termine");
-  setTimeout(loaders.piloto, 1200);
+  setTimeout(refresh, 1200);
 }
 
 // ---------- Bandeja ----------
@@ -1215,7 +1268,7 @@ loaders.bandeja = async () => {
     vacio: ["inbox", "Sin correos con estos filtros", ""],
     ayuda: `<p>Los correos de tus dos cuentas, leídos y clasificados por el programa. Por defecto ves solo lo que tiene que ver con prácticas, empresas y la universidad; la publicidad y las alertas automáticas quedan en <b>Publicidad y alertas</b>.</p>`,
   };
-  $("#bandeja").innerHTML = `<div class="page-head"><div><h1>Bandeja</h1><div class="sub">Los correos de las dos cuentas, ya clasificados.</div></div>
+  $("#bandeja").innerHTML = `<div class="page-head"><div><h1>Correos</h1><div class="sub">Los correos de las dos cuentas, ya clasificados.</div></div>
     <div class="actions"><button class="btn" data-task="correo">${ic("mail")}Revisar correo</button></div></div>
     <div class="panel"><div id="vbox-bandeja"></div></div>`;
   montarVista("bandeja");
@@ -1228,7 +1281,7 @@ const SUG = {};          // id -> {estado: cargando|lista|error|descartada|edita
 loaders.preguntas = async () => {
   const [qs] = await Promise.all([api("/preguntas"), loadResumen()]);
   window._qs = qs;
-  $("#preguntas").innerHTML = `<div class="page-head"><div><h1>Preguntas</h1><div class="sub">Preguntas de formularios que el programa no supo responder. DeepSeek te sugiere una respuesta con tus datos: apruébala, edítala o escribe la tuya. Quedan guardadas para siempre.</div></div></div>
+  $("#preguntas").innerHTML = `<div class="page-head"><div>${volver("preguntas")}<h1>Preguntas</h1><div class="sub">Preguntas de formularios que el programa no supo responder. DeepSeek te sugiere una respuesta con tus datos: apruébala, edítala o escribe la tuya. Quedan guardadas para siempre.</div></div></div>
     <div class="panel">` + (qs.length ? `<div class="list">${qs.map((q) => `<div class="item preg" id="pq-${q.id}"></div>`).join("")}</div>`
       : empty("check", "No hay preguntas pendientes", "", "ok")) + `</div>`;
   qs.forEach(pintarPregunta);
@@ -1290,27 +1343,21 @@ async function quitarPregunta(id) {
 // ---------- Sistema ----------
 loaders.sistema = async () => {
   const [t, m, cuentas, emp] = await Promise.all([api("/tareas"), api("/metricas"), api("/cuentas"), api("/empresas"), loadResumen()]);
-  const sem = Object.entries(m.por_semana);
-  const maxS = Math.max(1, ...sem.map(([, n]) => n));
   const fuentes = Object.entries(m.vacantes_por_fuente).sort((a, b) => b[1] - a[1]);
   const maxF = Math.max(1, ...fuentes.map(([, n]) => n));
   const totalV = fuentes.reduce((a, [, n]) => a + n, 0);
-  $("#sistema").innerHTML = `<div class="page-head"><div><h1>Sistema</h1><div class="sub">Tareas automáticas, métricas, cuentas en portales y empresas verificadas.</div></div></div>
-    <div class="grid g-main">
-      <div class="panel"><div class="panel-h"><h2>Postulaciones por semana</h2><span class="meta muted num">${m.total} en total · ${m.tasa_respuesta}% con respuesta</span></div>
-        <div class="panel-b">${sem.length ? `<div class="bars">${sem.map(([, n]) => `<div class="bar"><b>${n}</b><i style="height:${(n / maxS) * 100}%"></i></div>`).join("")}</div>
-          <div class="bar-l">${sem.map(([w]) => `<span>${esc(w.replace(/^\d{4}-S/, "Sem "))}</span>`).join("")}</div>` : `<p class="muted">Sin datos todavía.</p>`}</div></div>
-      <div class="panel"><div class="panel-h"><h2>Vacantes encontradas</h2><span class="meta muted num">${totalV}</span></div>
-        <div class="panel-b"><div class="funnel">${fuentes.map(([f, n]) => `<div class="fr"><span class="l">${esc(f)}</span><span class="track"><span style="width:${(n / maxF) * 100}%;background:var(--accent)"></span></span><span class="v">${n}</span></div>`).join("")}</div></div></div>
-    </div>
-    <div class="panel mt"><div class="panel-h"><h2>Tareas</h2></div>
+  $("#sistema").innerHTML = `<div class="page-head"><div><h1>Sistema</h1><div class="sub">Tareas automáticas, empresas verificadas, de dónde salen las vacantes y cuentas en portales.</div></div></div>
+    <div class="panel"><div class="panel-h"><h2>Tareas</h2></div>
       <div class="toolbar" style="border-top:1px solid var(--line)">${Object.entries(t.disponibles).map(([k, v]) => `<button class="btn sm" onclick="runTask('${k}', this)">${ic("refresh")}${esc(v)}</button>`).join("")}</div>
       <div id="vbox-tareas"></div></div>
     <div class="grid g-main mt">
       <div class="panel"><div class="panel-h"><h2>Empresas</h2><span class="meta muted num">${emp.length}</span></div><div id="vbox-emp"></div></div>
+      <div class="stack">
+      <div class="panel"><div class="panel-h"><h2>Vacantes encontradas</h2><span class="meta muted num">${totalV}</span></div>
+        <div class="panel-b"><div class="funnel">${fuentes.map(([f, n]) => `<div class="fr"><span class="l">${esc(f)}</span><span class="track"><span style="width:${(n / maxF) * 100}%;background:var(--accent)"></span></span><span class="v">${n}</span></div>`).join("")}</div></div></div>
       <div class="panel"><div class="panel-h"><h2>Cuentas en portales</h2></div>
         ${cuentas.length ? `<table class="tbl"><tbody>${cuentas.map((c) => `<tr><td>${esc(c.portal_key)}</td><td>${esc(c.status)}</td><td class="m">${esc(c.last_error || "")}</td></tr>`).join("")}</tbody></table>`
-          : empty("user", "Ninguna cuenta creada por el programa", "Tus sesiones de LinkedIn, Computrabajo, elempleo y Outlook están en Conexiones (arriba a la derecha). Aquí aparecerían cuentas nuevas que el programa cree solo en otros portales.")}</div>
+          : empty("user", "Ninguna cuenta creada por el programa", "Tus sesiones de LinkedIn, Computrabajo, elempleo y Outlook están en Conexiones (arriba a la derecha). Aquí aparecerían cuentas nuevas que el programa cree solo en otros portales.")}</div></div>
     </div>`;
   montarSistemaVistas(t, emp);
 };
@@ -1660,7 +1707,7 @@ async function cerrarSesion() {
 }
 
 // ---------- Arranque ----------
-function refresh() { if (!_usuario && !window.DEMO_API) return; const t = document.querySelector("#tabs button.active").dataset.tab; loaders[t]?.().catch(showError(t)); }
+function refresh() { if (!_usuario && !window.DEMO_API) return; loaders[_tab]?.().catch(showError(_tab)); }
 let _arrancado = false;
 // ---------- Primeros pasos: asistente para una cuenta nueva ----------
 const PASO_AYUDA = {
@@ -1833,7 +1880,7 @@ const admLimiteDef = (v) => admAccion(() => api("/admin/ajustes", { method: "PUT
 function entrarAlPanel(u) {
   _usuario = u; document.body.classList.remove("sin-sesion"); $("#auth").hidden = true; $("#portada").hidden = true;
   $("#me-ini").textContent = u.iniciales; $("#me-nombre").textContent = u.nombre; $("#me-correo").textContent = u.correo;
-  $("#me-invitar").hidden = u.rol !== "admin"; $("#me-admin").hidden = u.rol !== "admin";
+  $("#me-invitar").hidden = u.rol !== "admin"; $("#me-admin").hidden = u.rol !== "admin"; $("#me-sistema").hidden = u.rol !== "admin";
   if (_arrancado) return refresh();
   _arrancado = true;
   let start = "urgente"; try { start = location.hash.slice(1) || localStorage.getItem("tab") || "urgente"; } catch {}
@@ -1844,9 +1891,10 @@ function entrarAlPanel(u) {
     if (!pp.pasos[0].hecho && !sessionStorage.getItem(llave)) { sessionStorage.setItem(llave, "1"); asistente("datos"); }
   }).catch(() => {});
   setInterval(() => { if (!document.querySelector("dialog[open]") && !document.querySelector(".asesor:not([hidden])")
-    && !document.activeElement?.matches("input,textarea,select") && !document.querySelector(".preg textarea")) refresh(); }, 60000);
+    && !document.activeElement?.matches("input,textarea,select") && !document.querySelector("#preguntas.active .preg textarea")
+    && !document.querySelector("#piloto.active #pil-save:not(:disabled)")) refresh(); }, 60000);
 }
-if (window.DEMO_API) entrarAlPanel({ nombre: "Modo de prueba", correo: "", iniciales: "AG" });
+if (window.DEMO_API) entrarAlPanel({ nombre: "Modo de prueba", correo: "", iniciales: "AG", rol: "admin" });
 else if (_tokenUrl) mostrarEntrada("restablecer");
 else api("/auth/yo").then(entrarAlPanel)
   .catch((e) => (e.message.startsWith("401") ? (_codigoUrl ? mostrarEntrada() : mostrarPortada()) : toast("No pude conectar con el servidor: recarga la página")));
