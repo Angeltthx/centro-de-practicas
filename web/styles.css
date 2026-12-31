@@ -832,3 +832,39 @@ dialog.reauth h3 { font-size: 18px; margin: 0 0 4px; }
 .sug-sk { display: grid; gap: 8px; margin-top: 10px; max-width: 60ch; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; background: var(--panel-2); } .sk-caja { animation-duration: .01s; } }
+
+/* ---------- Alerta de desconexión ---------- */
+.alerta { margin-bottom: 26px; padding: 20px 24px; border-radius: var(--r); background: #b3202f; color: #fff;
+  box-shadow: 0 0 0 1px #ff8088 inset, 0 18px 44px -18px rgba(255, 70, 85, .75); animation: al-entra .35s cubic-bezier(.16, 1, .3, 1); }
+.alerta[hidden] { display: none; }
+@keyframes al-entra { from { opacity: 0; transform: translateY(-10px); } }
+.al-cab { display: flex; align-items: center; gap: 18px; }
+.al-cab > div { flex: 1; min-width: 0; }
+.al-ic { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #b3202f; }
+.al-ic .i { width: 26px; height: 26px; stroke-width: 2.2; }
+.alerta h2 { font-size: 21px; font-weight: 700; letter-spacing: -.01em; }
+.alerta p { margin: 3px 0 0; font-size: 14.5px; }
+.al-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 18px; border: 0; border-radius: 10px;
+  background: #fff; color: #8f1622; font: 700 14.5px var(--font); cursor: pointer; white-space: nowrap; }
+.al-btn:hover { background: #ffe3e5; }
+.al-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.al-esp { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; }
+.al-esp .spin { border-color: rgba(255, 255, 255, .35); border-top-color: #fff; }
+.alerta ul { list-style: none; margin: 16px 0 0; padding: 0; }
+.alerta li { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid rgba(255, 255, 255, .28); }
+.alerta li:last-child { padding-bottom: 0; }
+.alerta li > div { flex: 1; min-width: 0; }
+.alerta li b { display: block; font-size: 15px; }
+.alerta li div span { font-size: 13.5px; }
+@media (max-width: 720px) {
+  .alerta { padding: 18px 16px; margin-bottom: 20px; }
+  .al-cab { flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+  .al-cab > .al-btn { width: 100%; }
+  .al-ic { width: 42px; height: 42px; }
+  .alerta h2 { font-size: 19px; }
+  .alerta li .al-btn { padding: 0 13px; }
+  .alerta li:has(.al-esp) { flex-wrap: wrap; }
+  .alerta li .al-esp { width: 100%; padding-left: 50px; }
+  .alerta li:has(.al-esp) > div { flex-basis: calc(100% - 60px); }
+}
+@media (prefers-reduced-motion: reduce) { .alerta { animation: none; } }

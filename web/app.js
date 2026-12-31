@@ -276,6 +276,27 @@ async function verConexiones() {
   window._conEsperaba = (cx.conectando || []).length > 0;
 }
 
+// ---------- Alerta de desconexión: franja roja arriba, en todas las secciones, hasta que se vuelva a conectar ----------
+function pintarAlerta(caidas, conectando) {
+  const caja = $("#alerta-conn");
+  const firma = JSON.stringify([caidas.map((x) => [x.k, x.caida_desde]), conectando]);
+  if (caja.dataset.firma === firma && !caja.hidden) return;      // sin cambios: no se repite el aviso al lector de pantalla
+  caja.dataset.firma = firma;
+  caja.hidden = !caidas.length;
+  if (!caidas.length) { caja.innerHTML = ""; return; }
+  const una = caidas.length === 1;
+  const efecto = (x) => (x.correo ? "No estoy viendo las respuestas de las empresas que lleguen ahí."
+    : x.k === "deepseek" ? "Sin ella no puedo clasificar correos ni responder preguntas nuevas." : x.k === "redes" ? "No puedo leer las convocatorias que publican ahí." : "No puedo buscar ni postularme por ahí.");
+  const boton = (x) => (conectando.includes(x.k) ? `<span class="al-esp"><span class="spin" aria-hidden="true"></span>Esperando que inicies sesión…</span>`
+    : `<button class="al-btn" onclick="conectar('${x.k}')">${ic("link")}Conectar${una ? " ahora" : `<span class="sr"> ${esc(x.n)}</span>`}</button>`);
+  const desde = (x) => (x.caida_desde ? ` Se cayó ${hace(x.caida_desde)}.` : "");
+  caja.innerHTML = `<div class="al-cab"><span class="al-ic">${ic("alert")}</span>
+      <div><h2>${una ? `${esc(caidas[0].n)} se desconectó` : `${caidas.length} cuentas se desconectaron`}</h2>
+        <p>${una ? efecto(caidas[0]) + desde(caidas[0]) : "Mientras tanto no puedo trabajar con ellas. Vuelve a iniciar sesión en cada una."}</p></div>
+      ${una ? boton(caidas[0]) : ""}</div>
+    ${una ? "" : `<ul>${caidas.map((x) => `<li>${conIco(x.k)}<div><b>${esc(x.n)}</b><span>${efecto(x)}${desde(x)}</span></div>${boton(x)}</li>`).join("")}</ul>`}`;
+}
+
 // ---------- Resumen (contadores y tareas en curso) ----------
 async function loadResumen() {
   const [r, t, cx, at, prs] = await Promise.all([api("/resumen"), api("/tareas"), api("/conexiones"), api("/atencion"), api("/pruebas").catch(() => [])]);
@@ -290,11 +311,12 @@ async function loadResumen() {
   r._correoCaido = conn.filter((x) => x.correo && caida(x));
   r._portalCaido = conn.filter((x) => !x.correo && x.k !== "cv" && x.estado === "caida");
   r._pend = r.atencion + r._pruebas.length + at.cuentas.length + r.manuales + r.preguntas + r._correoCaido.length + r._portalCaido.length + (r.config.pendientes_perfil.length ? 1 : 0);
+  pintarAlerta(conn.filter((x) => x.estado === "caida"), cx.conectando || []);
   const revisables = conn.filter((x) => x.estado !== "manual");
   const okN = revisables.filter((x) => x.ok).length;
   const pill = $("#connpill");
   pill.hidden = false;
-  const nivel = r._correoCaido.length === 2 ? "bad" : okN === revisables.length ? "ok" : "warn";
+  const nivel = r._correoCaido.length === 2 || conn.some((x) => x.estado === "caida") ? "bad" : okN === revisables.length ? "ok" : "warn";
   pill.className = "connpill " + nivel;
   pill.innerHTML = `<i class="dot ${nivel}"></i><span class="lbl">${okN} de ${revisables.length} conectadas</span><span class="num" aria-hidden="true" style="display:none"></span>`;
   pill.setAttribute("aria-label", `${okN} de ${revisables.length} conexiones activas. Ver detalles`);
@@ -371,18 +393,15 @@ loaders.urgente = async () => {
         ${semanas.length ? `<span class="kbars" title="Postulaciones por semana">${semanas.map(([w, n]) => `<span style="height:${Math.max(12, (n / maxS) * 100)}%" title="${esc(w)}: ${n}"></span>`).join("")}</span>` : ""}</div></div>
   </div>`;
 
-  // Una sola lista con todo lo que depende de ti: lo desconectado, lo que vence primero y luego lo demás
+  // Una sola lista con todo lo que depende de ti: lo que falta conectar, lo que vence primero y luego lo demás
   const conPrueba = new Set(prs.map((x) => x.email_id).filter(Boolean));
   const cola = [];
   const poner = (orden, vence, html) => cola.push({ orden, vence: vence ? +d(vence) : 0, html });
   const conFecha = (f, sinFecha) => (!f ? sinFecha : d(f) >= now ? 2 : 8);   // lo ya vencido va al final
-  caido.forEach((x) => poner(0, null, `<div class="item urgent">${conIco(x.k)}<div class="body">
+  // lo que estaba conectado y se cayó sale arriba en la alerta roja; aquí solo lo que nunca se ha conectado
+  caido.filter((x) => x.estado !== "caida").forEach((x) => poner(0, null, `<div class="item urgent">${conIco(x.k)}<div class="body">
       <div class="t">${x.n} no está conectado</div>
       <div class="s">${x.falta}. Mientras tanto, las respuestas de las empresas que lleguen ahí no aparecen en este panel.</div>
-      <div class="acts"><button class="btn sm primary" onclick="conectar('${x.k}')">${ic("link")}Conectar ahora</button></div></div></div>`));
-  r._portalCaido.forEach((x) => poner(0, null, `<div class="item urgent">${conIco(x.k)}<div class="body">
-      <div class="t">${x.n} se desconectó</div>
-      <div class="s">${esc(x.detalle)}${x.caida_desde ? ` (desde ${hace(x.caida_desde)})` : ""}. Mientras tanto el programa no puede ${esc((x.para || "usarlo").toLowerCase())}.</div>
       <div class="acts"><button class="btn sm primary" onclick="conectar('${x.k}')">${ic("link")}Conectar ahora</button></div></div></div>`));
   window._prs = Object.fromEntries(prs.map((x) => [x.id, x]));
   prs.forEach((x) => poner(conFecha(x.fecha_limite, 3), x.fecha_limite, pruebaItem(x)));
@@ -1663,7 +1682,7 @@ function volverPortada() { if (history.state?.entrada) history.back(); else most
 addEventListener("popstate", () => { if (!_usuario && !$("#auth").hidden) mostrarPortada(); });
 const poIr = (id) => document.getElementById(id).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 // Sin sesión no queda nada de la cuenta anterior en pantalla
-function olvidarSesion() { vaciarSecciones(); try { localStorage.removeItem("con-sesion"); } catch {} }
+function olvidarSesion() { vaciarSecciones(); $("#alerta-conn").hidden = true; try { localStorage.removeItem("con-sesion"); } catch {} }
 async function mostrarEntrada(modo) {
   olvidarSesion();
   $("#portada").hidden = true;
