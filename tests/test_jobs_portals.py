@@ -47,6 +47,32 @@ def test_filtro_duro():
     assert hard_filter(J("Legal Intern (Practicante de Derecho)"))[0] == "descartada"
     assert hard_filter(J("Practicante", desc="buscamos estudiante de ingeniería de sistemas"))[0] == "apta"
     assert hard_filter(J("Practicante sistemas", company="Agencia de Empleo y Fomento Empresarial Compensar"))[0] == "descartada"
+
+
+def test_filtro_otras_carreras():
+    """Palabras que parecen de sistemas y no lo son («desarrollo», «programa», «redes»)."""
+    psico = "Se requieren estudiantes de últimos semestres de Psicología con aval de la universidad"
+    fuera = [J("Practicante psicología (área formación y desarrollo)", desc=psico),
+             J("Practicante formación y desarrollo", desc=psico), J("Practicante de desarrollo", desc=psico),
+             J("Practicante desarrollo organizacional"), J("Practicante de desarrollo de negocios"),
+             J("Practicante SIG (Sistemas Integrados de Gestión)"), J("Practicante de redes sociales"),
+             J("Practicante (programa técnico administrativo)"),
+             J("Practicante universitario", desc="Carreras: Ingeniería Mecánica, Ingeniería Industrial. Tratamiento de datos personales"),
+             J("Aprendiz en seguridad y salud en el trabajo", company="Empresa confidencial"),
+             J("Practicantes ingeniería ambiental", company="Empresa confidencial"),
+             J("Aprendiz de redes medellin", company="Empresa confidencial")]
+    for j in fuera:
+        assert hard_filter(j)[0] == "descartada", j.title
+    dentro = [J("Practicante desarrollo"), J("Practicante universitario, desarrollo de software"), J("Aprendiz de programación"),
+              J("Practicante de Administración de Empresas e Ingeniería de Sistemas"), J("Practicante de redes y telecomunicaciones"),
+              J("Practicante de desarrollo", desc="Estudiantes de ingeniería industrial o ingeniería de sistemas"),
+              J("Practicante análisis de datos", desc="Estudiantes de economía o estadística"),
+              J("Programa de Prácticas 2027", desc="Carreras: Ingeniería y tecnología, Negocios")]
+    for j in dentro:
+        assert hard_filter(j)[0] == "apta", j.title
+    assert hard_filter(J("Practicante ingeniería", company="Empresa confidencial"))[0] == "confidencial"
+    assert hard_filter(J("Practicante sistemas", desc="Universitario. Recuerda que no debes pagar para participar"))[0] == "apta"
+    assert hard_filter(J("Practicante sistemas", desc="Universitario. Para participar debes pagar 50.000"))[0] == "descartada"
     social, why = score(J("Social Development Intern"))
     assert not any("ciberseguridad" in w for w in why)
 
