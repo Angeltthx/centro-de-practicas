@@ -492,12 +492,25 @@ def linkedin_rutina(data: list[dict] = Body(...), s: Session = Depends(get_sessi
         raise HTTPException(400, str(e) if type(e) is ValueError else "Esa rutina no es válida")
 
 
+@app.put("/api/linkedin/idioma")
+def linkedin_idioma(data: dict = Body(...), s: Session = Depends(get_session)):
+    """Rutina y pendientes, todo en español o todo en inglés."""
+    try:
+        return linkedin.todo_en(s, str(data.get("idioma")))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @app.put("/api/linkedin/publicaciones/{pid}")
 def linkedin_editar(pid: int, data: dict = Body(...), s: Session = Depends(get_session)):
-    """Un cambio a la vez: `texto`, `cuando` (fecha y hora) o `estado`."""
+    """Un cambio a la vez: `texto`, `idioma`, `articulo` (con la tarjeta o sin ella), `cuando` (fecha y hora) o `estado`."""
     try:
         if data.get("texto") is not None:
             return linkedin.editar(s, pid, str(data["texto"]))
+        if data.get("idioma"):
+            return _linkedin_ia(lambda: linkedin.cambiar_idioma(s, pid, str(data["idioma"])))
+        if data.get("articulo") is not None:
+            return linkedin.poner_articulo(s, pid, bool(data["articulo"]))
         if data.get("cuando"):
             return linkedin.mover(s, pid, datetime.fromisoformat(str(data["cuando"])))
         return linkedin.cambiar_estado(s, pid, str(data.get("estado") or ""))
@@ -505,6 +518,15 @@ def linkedin_editar(pid: int, data: dict = Body(...), s: Session = Depends(get_s
         raise HTTPException(404)
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@app.get("/api/linkedin/publicaciones/{pid}/imagen")
+def linkedin_imagen(pid: int, s: Session = Depends(get_session)):
+    try:
+        b, tipo = linkedin.imagen(s, pid)
+    except LookupError:
+        raise HTTPException(404)
+    return Response(b, media_type=tipo, headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.post("/api/linkedin/publicaciones/{pid}/publicar")

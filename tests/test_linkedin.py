@@ -123,10 +123,11 @@ def test_cambiar_la_rutina(session, ia, tres):
 def api_li(monkeypatch):
     est = {"mandadas": [], "falla": None}
 
-    def publicar(texto):
+    def publicar(texto, articulo=None):
         if est["falla"]:
             raise est["falla"]
         est["mandadas"].append(texto)
+        est["articulo"] = articulo
         return "urn:li:share:7"
     monkeypatch.setattr(linkedin_api, "publicar", publicar)
     monkeypatch.setattr(linkedin_api, "estado", lambda: {"ok": True})
@@ -281,3 +282,119 @@ def test_lee_el_archivo_de_linkedin():
     assert "privado" not in linkedin._archivo().read_text("utf8")
     with pytest.raises(ValueError):
         linkedin.importar_perfil(base64.b64decode("aG9sYQ=="))
+
+
+# ---------- en inglés y citando un artículo ----------
+EN = ("Turns out you can run a remote server with no login at all because the spec only recommends authentication, and that worries me "
+      "a bit since these servers hand real tools to an agent")
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 5000
+
+
+def test_defectos_en_ingles():
+    d = lambda t: linkedin._defectos(t, [], "en")  # noqa: E731
+    assert d(EN) == []
+    for malo in ("this is crucial", "it's not a bug, it's a choice", "at my job we do this", "I've seen it many times", "I use it daily", "link in the comments"):
+        assert len(d(EN + " and " + malo)) == 1, malo
+    assert linkedin.al_estilo("The U.S. moved first. It's odd vs. last year.") == "The US moved first\n\nIt's odd vs last year"
+
+
+def test_url_de_la_imagen():
+    f = linkedin._url_imagen
+    assert f("""<meta content='/a.png?x=1&amp;y=2' property="og:image">""", "https://a.co/n/1") == "https://a.co/a.png?x=1&y=2"
+    assert f('<meta property="og:image" content="">', "https://a.co") == ""
+    assert not linkedin._publica("127.0.0.1") and not linkedin._publica("192.168.1.1") and not linkedin._publica("")
+
+
+def test_lunes_y_viernes_en_ingles_y_el_viernes_cita(session, ia, api_li, monkeypatch):
+    ia["textos"] = [EN]
+    monkeypatch.setattr(linkedin, "buscar", lambda temas: [
+        {"titulo": f"Title {i}", "url": f"https://ejemplo.com/{i}", "resumen": "algo", "fuente": f} for i, f in enumerate(
+            ["The Hacker News", "Xataka", "The Decoder", "Medio", "Medio"])])
+    paginas = {"The Hacker News": "", "Xataka": "x", "The Decoder": "x"}
+    monkeypatch.setattr(linkedin, "_pagina", lambda i: paginas.get(i.fuente, "") and '<meta property="og:image" content="https://cdn.ejemplo.com/i.png">')
+    monkeypatch.setattr(linkedin, "_publica", lambda h: True)
+
+    class R:
+        status_code = 200
+        __enter__ = lambda s: s  # noqa: E731
+        __exit__ = lambda s, *a: None  # noqa: E731
+        iter_bytes = lambda s: [PNG]  # noqa: E731
+    monkeypatch.setattr(linkedin.httpx, "stream", lambda *a, **k: R())
+    session.add(Idea(url="https://ejemplo.com/z", titulo="Z", titulo_es="Z", resumen="r", fuente="The Decoder", puntaje=1))
+    session.commit()
+    linkedin.preparar(session)
+    ps = {p.cuando.weekday(): p for p in todas(session)}
+    assert {d: p.idioma for d, p in ps.items()} == {0: "en", 2: "es", 4: "en", 6: "es"} and sorted(d for d, p in ps.items() if p.articulo) == [2, 4]
+    v = ps[4]
+    assert v.imagen and session.get(Idea, v.idea_id).fuente == "The Decoder"       # la que deja leer y está en inglés
+    assert linkedin.imagen(session, v.id) == (PNG, "image/png")
+    with pytest.raises(LookupError):
+        linkedin.imagen(session, ps[0].id)
+    linkedin.publicar_una(session, v.id, ("borrador",))
+    assert api_li["articulo"]["url"] == v.fuente_url
+    linkedin.publicar_una(session, ps[0].id, ("borrador",))
+    assert api_li["articulo"] is None
+
+
+def test_cambiar_de_idioma_y_volver(session, ia):
+    ia["textos"] = [EN]
+    p = Publicacion(cuando=datetime.now() + timedelta(days=1), texto=BUENO, texto_original=BUENO, estado="aprobada")
+    session.add(p)
+    session.commit()
+    linkedin.cambiar_idioma(session, p.id, "en")
+    assert (p.idioma, p.texto, p.estado) == ("en", EN, "borrador")                  # ese texto no lo ha aprobado
+    n = len(ia["pedidos"])
+    linkedin.cambiar_idioma(session, p.id, "es")
+    assert (p.idioma, p.texto, p.estado) == ("es", BUENO, "aprobada") and len(ia["pedidos"]) == n     # sin volver a la IA
+    linkedin.editar(session, p.id, BUENO + " y ya")
+    assert p.otro is None                                                           # la traducción vieja no sirve
+    p.estado = "publicada"
+    with pytest.raises(ValueError):
+        linkedin.cambiar_idioma(session, p.id, "en")
+
+
+def test_la_traduccion_no_cambia_cifras(session, ia):
+    ia["textos"] = [EN + " in 9 days", EN + " in 24 days"]
+    assert linkedin._traducir(BUENO + " en 24 días", "en").endswith("in 24 days")
+
+
+def test_la_rutina_cambia_las_que_ya_estan(session, ia):
+    linkedin.preparar(session)
+    r = linkedin.ajustes()["rutina"]
+    linkedin.guardar_rutina(session, [{**x, "idioma": "en"} if x["dia"] == 2 else x for x in r])
+    assert {p.cuando.weekday(): p.idioma for p in todas(session)} == {0: "en", 2: "en", 4: "en", 6: "es"}
+    a = linkedin.todo_en(session, "es")
+    assert {p.idioma for p in todas(session)} == {"es"} == {x["idioma"] for x in a["rutina"]}
+    with pytest.raises(ValueError):
+        linkedin.todo_en(session, "fr")
+
+
+def test_agregar_la_imagen_a_una_aprobada(session, monkeypatch):
+    i = Idea(url="https://ejemplo.com/a", titulo="T", fuente="Medio")
+    session.add(i)
+    session.commit()
+    p = Publicacion(cuando=datetime.now() + timedelta(days=1), texto=BUENO, texto_original=BUENO, estado="aprobada", idea_id=i.id)
+    session.add(p)
+    session.commit()
+    with pytest.raises(ValueError):
+        linkedin.poner_articulo(session, p.id, True)
+    monkeypatch.setattr(linkedin, "_bajar_imagen", lambda i: True)
+    assert linkedin.poner_articulo(session, p.id, True).imagen and p.estado == "aprobada"
+    assert not linkedin.poner_articulo(session, p.id, False).articulo
+
+
+def test_cambiar_solo_el_idioma_no_mueve_nada(session, ia):
+    linkedin.preparar(session)
+    antes = [(p.id, p.cuando) for p in todas(session)]
+    linkedin.mover(session, antes[0][0], antes[0][1].replace(hour=20))
+    a = linkedin.guardar_rutina(session, [{**r, "idioma": "es", "articulo": False} for r in linkedin.RUTINA])
+    assert todas(session)[0].cuando.hour == 20 and {r["idioma"] for r in a["rutina"]} == {"es"}
+
+
+def test_la_tarjeta_que_recibe_linkedin(monkeypatch):
+    pedidos = conectar(monkeypatch)
+    st = linkedin_api.empezar("http://localhost:8765" + linkedin_api.RUTA, "abcd12345678", "secreto-largo").split("state=")[1].split("&")[0]
+    linkedin_api.terminar("codigo", linkedin_api.dueno_de(st)[1])
+    linkedin_api.publicar("Hi", {"url": "https://a.co/1", "titulo": "T" * 300, "resumen": ""})
+    c = pedidos[-1][1]["json"]["specificContent"]["com.linkedin.ugc.ShareContent"]
+    assert c["shareMediaCategory"] == "ARTICLE" and c["media"] == [{"status": "READY", "originalUrl": "https://a.co/1", "title": {"text": "T" * 200}}]

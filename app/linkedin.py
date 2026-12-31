@@ -1,5 +1,6 @@
 """Sección LinkedIn: el programa vigila noticias y blogs, escoge lo interesante para el perfil del usuario y le escribe
 publicaciones con su forma de escribir. Tres por semana y una de fondo los domingos, en los días y horas que él escoja (su rutina).
+Cada día de la rutina dice en qué idioma va y si cita un artículo, que sale como tarjeta con imagen.
 
 Nada sale sin que él lo apruebe. Lo aprobado se publica solo a su hora, por la vía oficial (app/linkedin_api.py). No
 recorre perfiles; si él sube el archivo que LinkedIn
@@ -45,6 +46,10 @@ class Publicacion(SQLModel, table=True):
     publicada_at: Optional[datetime] = None
     idea_id: Optional[int] = None
     fondo: bool = False                        # la idea de fondo de la semana (ver FONDO)
+    idioma: str = "es"                         # es | en
+    articulo: bool = False                     # sale con la tarjeta del artículo (fuente_url)
+    imagen: bool = False                       # el artículo trae imagen (guardada en linkedin_img/<idea>)
+    otro: Optional[str] = None                 # la misma en el otro idioma (json), lista para cambiar de una
     urn: Optional[str] = None                  # el identificador que devolvió LinkedIn: prueba de que salió
 
 
@@ -66,8 +71,10 @@ class Idea(SQLModel, table=True):
 # aprobada: sale sola a su hora. publicando: se está mandando. revisar: se cortó a la mitad y no se sabe si salió
 ESTADOS = {"borrador", "aprobada", "publicando", "revisar", "publicada", "descartada"}
 VIVAS = ("borrador", "aprobada", "publicando", "revisar")
-RUTINA = [{"dia": 0, "hora": "09:00"}, {"dia": 2, "hora": "09:00"}, {"dia": 4, "hora": "09:00"},
+RUTINA = [{"dia": 0, "hora": "09:00", "idioma": "en"}, {"dia": 2, "hora": "09:00", "articulo": True},
+          {"dia": 4, "hora": "09:00", "idioma": "en", "articulo": True},
           {"dia": 6, "hora": "09:00", "fondo": True}]      # 0 = lunes. fondo: la idea de fondo de la semana
+EN_ESPANOL = {"MuySeguridad", "Hipertextual", "Xataka", "Genbeta"}      # para citar en inglés van primero las demás
 UA = {"User-Agent": "Mozilla/5.0"}
 
 SEG, MOD, TEC = "Ciberseguridad", "Modelos de IA nuevos", "Nuevas tecnologías"
@@ -320,10 +327,15 @@ def vigilar(s: Session) -> int:
     return nuevas
 
 
-def _articulo(idea: Idea) -> str:
-    """El texto del artículo, para no escribir solo desde el titular. Solo de las fuentes conocidas."""
+def _citable(idea: Idea) -> bool:
+    """De una fuente conocida y con su dirección de verdad (Google Noticias da un enlace que redirige)."""
+    return idea.fuente in {n for n, _, _ in FUENTES} and not (urllib.parse.urlsplit(idea.url).hostname or "").endswith("google.com")
+
+
+def _pagina(idea: Idea) -> str:
+    """La página del artículo. Solo de las fuentes conocidas."""
     dominio = lambda u: ".".join((urllib.parse.urlsplit(u).hostname or "").split(".")[-2:])  # noqa: E731
-    if idea.fuente not in {n for n, _, _ in FUENTES} or dominio(idea.url) == "google.com":
+    if not _citable(idea):
         return ""
     try:
         with httpx.stream("GET", idea.url, headers=UA, timeout=20, follow_redirects=True) as r:
@@ -337,9 +349,76 @@ def _articulo(idea: Idea) -> str:
     except httpx.HTTPError as e:
         log.info("LinkedIn, artículo %s: %s", idea.url, e)
         return ""
-    pag = re.sub(r"<(script|style|nav|footer|aside)[\s>][\s\S]*?</\1>", " ", crudo.decode("utf8", "replace"))
+    return crudo.decode("utf8", "replace")
+
+
+def _articulo(idea: Idea) -> str:
+    """El texto del artículo, para no escribir solo desde el titular."""
+    pag = re.sub(r"<(script|style|nav|footer|aside)[\s>][\s\S]*?</\1>", " ", _pagina(idea))
     parrafos = [_limpio(p) for p in re.findall(r"<p[\s>][\s\S]*?</p>", pag)]
     return "\n".join(p for p in parrafos if len(p) > 60)[:7000]
+
+
+# ---------- La imagen del artículo, para mostrar en el panel cómo va a salir ----------
+def _ruta_imagen(idea_id: int):
+    return usuario.ruta("linkedin_img", str(int(idea_id)))
+
+
+def _publica(host: str) -> bool:
+    """Que la dirección sea de internet y no de esta red."""
+    import ipaddress
+    import socket
+    try:
+        return bool(host) and all(ipaddress.ip_address(x[4][0].split("%")[0]).is_global for x in socket.getaddrinfo(host, 443))
+    except (OSError, ValueError):
+        return False
+
+
+def _url_imagen(pag: str, base: str) -> str:
+    """La que la página declara para compartir (og:image), que es la que muestra LinkedIn."""
+    for m in re.finditer(r"<meta\s[^>]*>", pag[:600_000], re.I):
+        a = {k.lower(): v or w for k, v, w in re.findall(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""", m.group(0))}
+        if (a.get("property") or a.get("name") or "").lower() == "og:image" and a.get("content"):
+            return urllib.parse.urljoin(base, html.unescape(a["content"]).strip())
+    return ""
+
+
+def _bajar_imagen(idea: Idea) -> bool:
+    from app.personas import tipo_foto
+    f = _ruta_imagen(idea.id)
+    if f.exists():
+        return True
+    url = _url_imagen(_pagina(idea), idea.url) if _citable(idea) else ""
+    u = urllib.parse.urlsplit(url)
+    if u.scheme != "https" or not _publica(u.hostname or ""):
+        return False
+    try:
+        with httpx.stream("GET", url, headers=UA, timeout=20) as r:              # sin seguir redirecciones: podrían llevar a otra red
+            crudo = b""
+            for b in r.iter_bytes() if r.status_code == 200 else ():
+                crudo += b
+                if len(crudo) > 6_000_000:
+                    return False
+    except httpx.HTTPError as e:
+        log.info("LinkedIn, imagen de %s: %s", idea.url, e)
+        return False
+    if len(crudo) < 3000 or not tipo_foto(crudo):
+        return False
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(crudo)
+    return True
+
+
+def imagen(s: Session, pid: int) -> tuple[bytes, str]:
+    from app.personas import tipo_foto
+    x = s.get(Publicacion, pid)
+    if not x or not x.imagen or not x.idea_id:
+        raise LookupError
+    try:
+        b = _ruta_imagen(x.idea_id).read_bytes()
+    except OSError:
+        raise LookupError
+    return b, tipo_foto(b) or "application/octet-stream"
 
 
 # ---------- Su forma de escribir ----------
@@ -407,6 +486,37 @@ ESTA ES LA IDEA DE FONDO DE LA SEMANA. La gente tiene que leerla y pensar «qué
 - Tiene que ser verdad comprobable, no una frase que suene bonita. Si no estás seguro, escoge otra idea del mismo artículo
 - Entre 50 y 75 palabras. El nivel es el del ejemplo C, con otra idea y otra forma"""
 
+INGLES = """
+
+ESTA PUBLICACIÓN VA EN INGLÉS. Todo lo anterior sigue igual (extensión, una sola idea, verdad, cero preguntas), con estos cambios.
+- Escribe en inglés natural y sencillo, como un ingeniero colombiano joven que lo habla bien en el trabajo. Se piensa en inglés, no se
+  traduce del español. Palabras cortas y de uso diario, contracciones normales (it's, don't)
+- Tampoco lleva puntos, dos puntos ni guiones, así que las ideas se unen con and, but, so, because, which, until. NO pegues dos
+  oraciones solo con una coma, en inglés eso se ve como un error
+- En vez de los giros colombianos, uno suave como honestly, turns out, I think, to me, máximo uno por publicación
+- Prohibido delve, leverage, game changer, crucial, landscape, seamless, unlock, elevate, robust, excited to share, «it's not X, it's Y»,
+  y también inventarle vivencias («I've seen», «at my job», «I use»)
+
+Ejemplo D
+Turns out you can run a remote MCP server with no login at all, because the spec only recommends authentication, and that worries me a bit since these servers hand real tools to an AI agent
+
+I'd make it mandatory from day one and let people turn it off if they really need to
+
+El json trae el texto en inglés."""
+
+CITA = """
+
+ESTA PUBLICACIÓN CITA EL ARTÍCULO, que sale debajo como tarjeta con su imagen y su título.
+- Nombra de quién es de forma natural (el medio, la empresa o quien hizo la investigación) y un dato concreto que trae
+- No repitas el título, ya se ve en la tarjeta. No pongas enlaces ni digas «link abajo» ni «les dejo el artículo»
+- La mitad del texto es lo que él piensa: por qué vale la pena leerlo o en qué no está de acuerdo"""
+
+TRADUCE = """
+
+AHORA NO ESCRIBES UNA NUEVA. Recibes una publicación que ya está lista y la pasas a {IDIOMA}, como si él la hubiera pensado en ese
+idioma. Conserva la misma idea, la misma opinión, todos los datos, cifras y nombres, y la misma división en bloques. No agregues ni
+quites nada, y no la traduzcas palabra por palabra."""
+
 REVISOR = """Comparas una publicación con el artículo del que habla. Busca (1) datos de la noticia que el artículo no dice o dice
 distinto, o exageraciones, (2) experiencias o hechos que la persona afirma haber vivido y que no están en su perfil,
 (3) explicaciones técnicas falsas. No señales opiniones, dudas, gustos, hábitos comunes ni el estilo o la puntuación.
@@ -422,6 +532,15 @@ DEL_TRABAJO = re.compile(r"\b(en mi (trabajo|empresa|equipo)|donde trabajo|mi je
 VIVENCIA = re.compile(r"\b(he visto|he notado|me (ha )?(pas[oó]|pasado|toc[oó]|tocado)|me llev[oó] a|una vez me|el otro d[ií]a|"
                       r"(yo|ya) (tengo|trabajo|uso|us[eé]|hice|tuve|mont[eé]|prob[eé]|manejo)|(yo )?(tengo|uso) [^\n]{0,40}(todos los d[ií]as|en producci[oó]n))\b", re.I)
 JERGA = re.compile(r"\b(parceros?|parce|chimba|paila|bacan[oa]s?|embarrada|hart[oa]s?|juicios[oa]s?|marica|sumerc[eé])\b", re.I)
+# Las mismas tres, para las que van en inglés
+MULETILLAS_EN = re.compile(
+    r"\b(delv(e|ing)|leverag(e|ing)|game.?changer|crucial|landscape|ecosystem|seamless(ly)?|unlock(s|ing)?|elevat(e|ing)|robust|pivotal|testament|"
+    r"cutting.?edge|revolutioni[sz]\w+|excited to|thrilled|in today's|at the end of the day|let that sink in|here's the thing|food for thought|"
+    r"the (reality|truth) is|the interesting part|worth noting)\b|\bnot just\b[^\n]{3,80}\bbut\b|\b(it's|it is|this is|that's) not (?!that )[^,\n]{3,50}, (it's|it is|but)\b|"
+    r"\b(link|article) (below|in the comments)\b", re.I)
+DEL_TRABAJO_EN = re.compile(r"\b((at|in) my (job|work|company|team)|where I work|my (boss|coworkers|colleagues)|our (clients?|customers?|systems?|platform))\b", re.I)
+VIVENCIA_EN = re.compile(r"\bI(?:'ve| have) (seen|noticed|used|worked|built|run|had|tried|been using)\b|\bhappened to me\b|\bthe other day\b|"
+                         r"\bI (use|run|built|worked|tried|manage|had)\b", re.I)
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]")
 
 
@@ -432,6 +551,8 @@ def al_estilo(texto: str) -> str:
     t = re.sub(r"\s*[—–]\s*", ", ", t)
     t = re.sub(r"\s*;\s*|:[ \t]+(?=\S)", ", ", t)
     t = re.sub(r":[ \t]*$", "", t, flags=re.M)
+    t = re.sub(r"\b(U)\.(S|K)\.?(?!\w)", r"\1\2", t)
+    t = re.sub(r"\b(vs|etc)\.(?=\s)", r"\1", t)
     t = re.sub(r"\b(EE)\. ?(UU)\b\.?", r"\1\2", t)
     t = re.sub(r"\.{1,3}(?=[\"»)]*[ \t]*$)", "", t, flags=re.M)                  # el del final del renglón
     t = re.sub(r"\.{1,3}([\"»)]?)[ \t]+(?=[\"«(]?[A-ZÁÉÍÓÚÑ0-9])", r"\1\n", t)     # el de en medio: otra idea, otro renglón
@@ -448,8 +569,9 @@ def al_estilo(texto: str) -> str:
 DELICADO = ("menciona", "habla de su trabajo", "cuenta una vivencia")
 
 
-def _defectos(texto: str, nunca: list[str]) -> list[str]:
+def _defectos(texto: str, nunca: list[str], idioma: str = "es") -> list[str]:
     """Lo que se puede comprobar sin IA."""
+    muletillas, del_trabajo, vivencia = (MULETILLAS_EN, DEL_TRABAJO_EN, VIVENCIA_EN) if idioma == "en" else (MULETILLAS, DEL_TRABAJO, VIVENCIA)
     out = []
     n = len(texto.split())
     if not 25 <= n <= 80:
@@ -460,13 +582,13 @@ def _defectos(texto: str, nunca: list[str]) -> list[str]:
         out.append("trae una pregunta: termina con lo que él piensa")
     if m := JERGA.search(texto):
         out.append(f"trae jerga («{m.group(0)}»)")
-    if m := MULETILLAS.search(texto):
+    if m := muletillas.search(texto):
         out.append(f"suena a IA («{m.group(0)}»)")
     if EMOJI.search(texto) or "#" in re.sub(r"\b[CF]#", "", texto) or re.search(r"^\s*[-•]\s", texto, re.M):
         out.append("trae emojis, viñetas o etiquetas")
-    if m := DEL_TRABAJO.search(texto):
+    if m := del_trabajo.search(texto):
         out.append(f"habla de su trabajo por dentro («{m.group(0)}»)")
-    if m := VIVENCIA.search(texto):
+    if m := vivencia.search(texto):
         out.append(f"cuenta una vivencia que no se sabe si es cierta («{m.group(0)}»)")
     for x in nunca:
         if re.search(rf"(?<!\w){re.escape(x)}(?!\w)", texto, re.I):
@@ -489,7 +611,8 @@ def _revisar(texto: str, material: dict, perfil: dict) -> list[str]:
     return [str(x)[:200] for x in (r.get("problemas") or []) if x][:4]
 
 
-def _escribir(s: Session, idea: Idea, pedido: str = "", anterior: str = "", fondo: bool = False) -> dict:
+def _escribir(s: Session, idea: Idea, pedido: str = "", anterior: str = "", fondo: bool = False,
+              idioma: str = "es", articulo: bool = False) -> dict:
     nunca, perfil = ajustes()["nunca"], _perfil_corto()
     art = _articulo(idea)
     material = {"medio": idea.fuente, "titular": idea.titulo, "resumen": idea.resumen or None,
@@ -501,7 +624,7 @@ def _escribir(s: Session, idea: Idea, pedido: str = "", anterior: str = "", fond
              "abre_y_cierra_distinto_a": [t for t in recientes if t != anterior]}
     if anterior:
         datos |= {"version_anterior": anterior, "pedido": pedido or "Otra versión, con otro punto de vista y otra primera línea"}
-    sistema = profile.con_nombre(SISTEMA + (FONDO if fondo else ""))
+    sistema = profile.con_nombre(SISTEMA + (FONDO if fondo else "") + (CITA if articulo else "") + (INGLES if idioma == "en" else ""))
     mejor, corregir = None, []
     for _ in range(3):
         if corregir:
@@ -509,8 +632,9 @@ def _escribir(s: Session, idea: Idea, pedido: str = "", anterior: str = "", fond
         texto = al_estilo(str(llm.chat_json(sistema, json.dumps(datos, ensure_ascii=False, default=str), temperature=0.9).get("texto") or ""))
         if not texto:
             continue
-        graves = [x for x in _defectos(texto, nunca) if x.startswith(DELICADO)] + _revisar(texto, material, perfil)
-        corregir = [x for x in _defectos(texto, nunca) if not x.startswith(DELICADO)] + graves      # el estilo se corrige pero no se le avisa
+        defectos = _defectos(texto, nunca, idioma)
+        graves = [x for x in defectos if x.startswith(DELICADO)] + _revisar(texto, material, perfil)
+        corregir = [x for x in defectos if not x.startswith(DELICADO)] + graves      # el estilo se corrige pero no se le avisa
         if mejor is None or len(corregir) <= mejor["n"]:
             mejor = {"texto": texto, "n": len(corregir), "aviso": "Revisa antes de aprobar: " + "; ".join(graves) if graves else None}
         if not corregir:
@@ -521,6 +645,113 @@ def _escribir(s: Session, idea: Idea, pedido: str = "", anterior: str = "", fond
     if not art and not idea.resumen:
         aviso = " ".join(x for x in (aviso, "Solo pude leer el titular: abre la noticia antes de aprobar.") if x)
     return {"texto": mejor["texto"], "aviso": aviso}
+
+
+def _traducir(texto: str, idioma: str) -> str:
+    sistema = profile.con_nombre(SISTEMA + (INGLES if idioma == "en" else "")) + TRADUCE.replace("{IDIOMA}", "inglés" if idioma == "en" else "español")
+    datos, mejor = {"publicacion": texto}, None
+    cifras = lambda t: sorted(re.sub(r"[.,]", "", x) for x in re.findall(r"\d[\d.,]*", t))  # noqa: E731
+    for _ in range(2):
+        t = al_estilo(str(llm.chat_json(sistema, json.dumps(datos, ensure_ascii=False), temperature=0.4).get("texto") or ""))
+        if not t:
+            continue
+        malos = [x for x in _defectos(t, ajustes()["nunca"], idioma) if "palabras" not in x]
+        if cifras(t) != cifras(texto):
+            malos.append("cambiaron las cifras: deben ser las mismas")
+        if mejor is None or len(malos) < mejor[0]:
+            mejor = (len(malos), t)
+        if not malos:
+            break
+        datos["corrige_esto"] = {"texto": t, "problemas": malos}
+    if not mejor:
+        raise RuntimeError("La IA no devolvió ningún texto, intenta de nuevo")
+    return mejor[1]
+
+
+def _alistar_otro(s: Session, x: Publicacion) -> None:
+    """Deja lista la versión en el otro idioma, para que cambiarla en el panel sea inmediato."""
+    idioma, texto = "es" if x.idioma == "en" else "en", x.texto
+    try:
+        t = _traducir(texto, idioma)
+    except Exception as e:  # noqa: BLE001  (es un adelanto: si falla, se hace cuando la pida)
+        log.info("LinkedIn, versión en %s: %s", idioma, e.__class__.__name__)
+        return
+    s.refresh(x)
+    if x.texto == texto and not x.otro:
+        x.otro = json.dumps({"idioma": idioma, "texto": t, "original": t, "aviso": None, "aprobada": False}, ensure_ascii=False)
+        s.add(x)
+        s.commit()
+        s.refresh(x)
+
+
+def cambiar_idioma(s: Session, pid: int, idioma: str) -> Publicacion:
+    """La pasa a español o inglés y guarda la otra versión. Aprobó un texto, no los dos: el que no haya leído queda por aprobar,
+    y si vuelve al que sí aprobó, sigue aprobado."""
+    x = s.get(Publicacion, pid)
+    if not x:
+        raise LookupError
+    if idioma not in ("es", "en"):
+        raise ValueError("Ese idioma no está disponible")
+    if x.estado not in ("borrador", "aprobada"):
+        raise ValueError("Esa publicación ya no se puede cambiar")
+    if x.idioma == idioma:
+        return x
+    if not x.otro:
+        texto = x.texto
+        t = _traducir(texto, idioma)
+        s.refresh(x)
+        if x.texto != texto or x.estado not in ("borrador", "aprobada") or x.idioma == idioma:
+            raise ValueError("Esa publicación cambió mientras la traducía, intenta de nuevo")
+        x.otro = json.dumps({"idioma": idioma, "texto": t, "original": t, "aviso": None, "aprobada": False}, ensure_ascii=False)
+    nueva = json.loads(x.otro)
+    x.otro = json.dumps({"idioma": x.idioma, "texto": x.texto, "original": x.texto_original, "aviso": x.aviso,
+                         "aprobada": x.estado == "aprobada"}, ensure_ascii=False)
+    x.idioma, x.texto, x.texto_original, x.aviso = idioma, nueva["texto"], nueva["original"], nueva["aviso"]
+    x.estado = "aprobada" if nueva["aprobada"] and x.cuando > datetime.now() else "borrador"
+    s.add(x)
+    s.commit()
+    s.refresh(x)
+    return x
+
+
+def poner_articulo(s: Session, pid: int, si: bool) -> Publicacion:
+    """Le agrega o le quita la tarjeta del artículo. El texto no cambia, así que la aprobación se conserva."""
+    x = s.get(Publicacion, pid)
+    if not x:
+        raise LookupError
+    if x.estado not in ("borrador", "aprobada"):
+        raise ValueError("Esa publicación ya no se puede cambiar")
+    if si:
+        idea = s.get(Idea, x.idea_id) if x.idea_id else None
+        if not idea or not _bajar_imagen(idea):
+            raise ValueError("Ese medio no deja leer la imagen de su artículo")
+    x.articulo = x.imagen = si
+    s.add(x)
+    s.commit()
+    s.refresh(x)
+    return x
+
+
+def _aplicar(s: Session, dias: dict[int, dict]) -> None:
+    """Lo que cambió en un día de la rutina se ve de una en las que ya están escritas para ese día."""
+    for x in _pendientes(s, "borrador", "aprobada"):
+        for campo, valor in dias.get(x.cuando.weekday(), {}).items():
+            try:
+                cambiar_idioma(s, x.id, valor) if campo == "idioma" else poner_articulo(s, x.id, valor)
+            except Exception as e:  # noqa: BLE001  (una que no se pueda no frena a las demás)
+                s.rollback()
+                log.info("LinkedIn, cambiar %s de %s: %s", campo, x.id, e)
+
+
+def todo_en(s: Session, idioma: str) -> dict:
+    """Rutina y publicaciones pendientes, todas en el mismo idioma."""
+    if idioma not in ("es", "en"):
+        raise ValueError("Ese idioma no está disponible")
+    d = _leer()
+    d["rutina"] = [{**r, "idioma": idioma} for r in ajustes()["rutina"]]
+    _guardar(d)
+    _aplicar(s, {n: {"idioma": idioma} for n in range(7)})
+    return ajustes()
 
 
 # ---------- Rutina: qué días y a qué hora sale cada una ----------
@@ -567,13 +798,19 @@ def _pendientes(s: Session, *estados: str) -> list[Publicacion]:
 
 def guardar_rutina(s: Session, rutina: list[dict]) -> dict:
     """Cambia días y horas, y pasa a la nueva rutina las que todavía no han salido, en el mismo orden."""
-    limpia = [{"dia": int(r["dia"]), "hora": "%02d:%02d" % _hora(r.get("hora")), "fondo": bool(r.get("fondo"))} for r in rutina]
+    limpia = [{"dia": int(r["dia"]), "hora": "%02d:%02d" % _hora(r.get("hora")), "fondo": bool(r.get("fondo")),
+               "idioma": "en" if r.get("idioma") == "en" else "es", "articulo": bool(r.get("articulo"))} for r in rutina]
     if len(limpia) not in (3, 4) or len({r["dia"] for r in limpia}) != len(limpia) or not all(0 <= r["dia"] <= 6 for r in limpia):
         raise ValueError("Cada publicación va en un día distinto")
     limpia.sort(key=lambda r: r["dia"])
+    antes = sorted(ajustes()["rutina"], key=lambda r: r["dia"])
     d = _leer()
     d["rutina"] = limpia
     _guardar(d)
+    if [(r["dia"], r["hora"]) for r in limpia] == [(r["dia"], r["hora"]) for r in antes]:          # solo cambió el idioma o el artículo
+        _aplicar(s, {r["dia"]: c for r, v in zip(limpia, antes) if (c := {k: r[k] for k, nada in (("idioma", "es"), ("articulo", False))
+                                                                         if r[k] != (v.get(k) or nada)})})
+        return ajustes()
     ahora = datetime.now()
     futuras = [p for p in _pendientes(s, "borrador", "aprobada") if p.cuando > ahora]
     fijas = [c for c in s.exec(select(Publicacion.cuando).where(col(Publicacion.estado).in_(["publicada", "revisar", "publicando"]))).all()]
@@ -618,24 +855,45 @@ def mover(s: Session, pid: int, cuando: datetime) -> Publicacion:
 
 
 # ---------- Borradores ----------
-def _mejor_idea(s: Session) -> Idea | None:
-    """La mejor del tema que menos salga en las que ya están listas, primero las que traen algo más que el titular."""
+def _mejor_idea(s: Session, articulo: bool = False, idioma: str = "es") -> Idea | None:
+    """La mejor del tema que menos salga en las que ya están listas, primero las que traen algo más que el titular.
+    Para citar un artículo, la mejor que traiga imagen; si ninguna trae, la de siempre."""
     ideas = s.exec(select(Idea).where(Idea.estado == "nueva")).all()
     usados = [i.tema for i in s.exec(select(Idea).join(Publicacion, Publicacion.idea_id == Idea.id)
                                      .where(col(Publicacion.estado).in_(VIVAS))).all()]
-    return min(ideas, key=lambda i: (not i.resumen, usados.count(i.tema) if i.tema else 9, -i.puntaje, -i.id), default=None)
+    ideas = sorted(ideas, key=lambda i: (not i.resumen, usados.count(i.tema) if i.tema else 9, -i.puntaje, -i.id))
+    if articulo:
+        citables = sorted((i for i in ideas if _citable(i)), key=lambda i: idioma == "en" and i.fuente in EN_ESPANOL)
+        fallan: list[str] = []                   # hay medios que no dejan leer su página: tras dos intentos se pasa a otro
+        for i in citables:
+            if fallan.count(i.fuente) < 2 and len(fallan) < 12:
+                if _bajar_imagen(i):
+                    return i
+                fallan.append(i.fuente)
+    return ideas[0] if ideas else None
+
+
+def _turno(cuando: datetime) -> dict:
+    """Cómo es la publicación de ese día según la rutina."""
+    r = next((x for x in ajustes()["rutina"] if x["dia"] == cuando.weekday()), {})
+    return {"fondo": bool(r.get("fondo")), "idioma": r.get("idioma") or "es", "articulo": bool(r.get("articulo"))}
 
 
 def _crear(s: Session, idea: Idea, cuando: datetime) -> Publicacion:
-    fondo = any(x.get("fondo") and x["dia"] == cuando.weekday() for x in ajustes()["rutina"])
-    r = _escribir(s, idea, fondo=fondo)
-    p = Publicacion(cuando=cuando, fondo=fondo, tema=idea.titulo_es, texto_original=r["texto"], por_que=idea.por_que, fuente_titulo=idea.titulo,
+    t = _turno(cuando)
+    t["articulo"] = t["articulo"] and _citable(idea)
+    con_imagen = t["articulo"] and _bajar_imagen(idea)
+    r = _escribir(s, idea, **t)
+    if t["articulo"] and not con_imagen:
+        r["aviso"] = " ".join(x for x in (r["aviso"], "Este artículo no trae imagen, va a salir solo con el enlace.") if x)
+    p = Publicacion(cuando=cuando, **t, imagen=con_imagen, tema=idea.titulo_es, texto_original=r["texto"], por_que=idea.por_que, fuente_titulo=idea.titulo,
                     fuente_url=idea.url, idea_id=idea.id, **r)
     idea.estado = "usada"
     s.add(p)
     s.add(idea)
     s.commit()
     s.refresh(p)
+    _alistar_otro(s, p)
     return p
 
 
@@ -658,7 +916,8 @@ def preparar(s: Session) -> str:
     _guardar(d)
     faltan, hechos = _faltan(s), 0
     for cuando in libres(s, faltan):
-        idea = _mejor_idea(s)
+        t = _turno(cuando)
+        idea = _mejor_idea(s, t["articulo"], t["idioma"])
         if not idea:
             break
         _crear(s, idea, cuando)
@@ -699,14 +958,15 @@ def otra_version(s: Session, pid: int, pedido: str = "") -> Publicacion:
     idea = s.get(Idea, x.idea_id) if x.idea_id else None
     if not idea:
         raise ValueError("Este borrador no tiene un tema guardado: edítalo o descártalo")
-    r = _escribir(s, idea, pedido.strip()[:500], x.texto, x.fondo)
+    r = _escribir(s, idea, pedido.strip()[:500], x.texto, x.fondo, x.idioma, x.articulo)
     s.refresh(x)
     if x.estado != "borrador":
         raise ValueError("La aprobaste o descartaste mientras la reescribía: la dejé como estaba")
-    x.texto, x.texto_original, x.aviso = r["texto"], r["texto"], r["aviso"]
+    x.texto, x.texto_original, x.aviso, x.otro = r["texto"], r["texto"], r["aviso"], None
     s.add(x)
     s.commit()
     s.refresh(x)
+    _alistar_otro(s, x)
     return x
 
 
@@ -722,8 +982,8 @@ def editar(s: Session, pid: int, texto: str) -> Publicacion:
     if x.estado not in ("borrador", "aprobada"):
         raise ValueError("Ya la publicaste: los cambios se hacen en LinkedIn")
     if texto != x.texto:                        # lo suyo se respeta tal cual; solo se avisa de lo delicado
-        x.texto = texto
-        malos = [d for d in _defectos(texto, ajustes()["nunca"]) if d.startswith(DELICADO[:2])]
+        x.texto, x.otro = texto, None           # la traducción ya no corresponde: se hace otra cuando la pida
+        malos = [d for d in _defectos(texto, ajustes()["nunca"], x.idioma) if d.startswith(DELICADO[:2])]
         x.aviso = "Revisa antes de aprobar: " + "; ".join(malos) if malos else None
     s.add(x)
     s.commit()
@@ -768,7 +1028,9 @@ def publicar_una(s: Session, pid: int, de: tuple[str, ...] = ("aprobada",)) -> P
     x = s.get(Publicacion, pid)
     s.refresh(x)
     try:
-        x.urn = linkedin_api.publicar(x.texto)
+        idea = s.get(Idea, x.idea_id) if x.articulo and x.idea_id else None
+        x.urn = linkedin_api.publicar(x.texto, {"url": x.fuente_url, "titulo": x.fuente_titulo or x.tema, "resumen": idea.resumen if idea else ""}
+                                      if x.articulo and x.fuente_url else None)
         x.estado, x.publicada_at, x.aviso = "publicada", datetime.now(), None
         x.cuando = min(x.cuando, x.publicada_at)         # si salió antes de tiempo, su día queda libre
     except linkedin_api.NoSalio as e:

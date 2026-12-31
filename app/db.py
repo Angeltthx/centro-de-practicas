@@ -57,7 +57,8 @@ def _add_missing_columns(eng) -> None:
     from sqlalchemy import text
     nuevas = {"email": {"pinned": "BOOLEAN NOT NULL DEFAULT 0"}, "calendarevent": {"tipo": "VARCHAR"},
               "persona": {"grupo": "VARCHAR NOT NULL DEFAULT 'area'", "aviso": "VARCHAR"},
-              "publicacion": {"fondo": "BOOLEAN NOT NULL DEFAULT 0"}}
+              "publicacion": {"fondo": "BOOLEAN NOT NULL DEFAULT 0", "idioma": "VARCHAR NOT NULL DEFAULT 'es'",
+                              "articulo": "BOOLEAN NOT NULL DEFAULT 0", "imagen": "BOOLEAN NOT NULL DEFAULT 0", "otro": "VARCHAR"}}
     with eng.begin() as c:
         for tabla, cols in nuevas.items():
             tiene = {r[1] for r in c.execute(text(f"PRAGMA table_info({tabla})"))}

@@ -115,12 +115,18 @@ def terminar(code: str, regreso: str) -> str:
     return yo.get("name") or ""
 
 
-def publicar(texto: str) -> str:
-    """Publica en su perfil, visible para todos. Devuelve el identificador que da LinkedIn."""
+def publicar(texto: str, articulo: dict | None = None) -> str:
+    """Publica en su perfil, visible para todos. Devuelve el identificador que da LinkedIn.
+    articulo (url, titulo, resumen): sale como tarjeta debajo del texto; la imagen la toma LinkedIn de la página."""
     if not estado()["ok"]:
         raise NoSalio("Falta el permiso de LinkedIn para publicar", reconectar=True)
+    contenido = {"shareCommentary": {"text": texto}, "shareMediaCategory": "NONE"}
+    if articulo:
+        contenido |= {"shareMediaCategory": "ARTICLE", "media": [{
+            "status": "READY", "originalUrl": articulo["url"], "title": {"text": articulo["titulo"][:200]},
+            **({"description": {"text": articulo["resumen"][:200]}} if articulo.get("resumen") else {})}]}
     cuerpo = {"author": _permiso()["autor"], "lifecycleState": "PUBLISHED",
-              "specificContent": {"com.linkedin.ugc.ShareContent": {"shareCommentary": {"text": texto}, "shareMediaCategory": "NONE"}},
+              "specificContent": {"com.linkedin.ugc.ShareContent": contenido},
               "visibility": {"com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC"}}
     try:
         r = httpx.post(PUBLICAR, json=cuerpo, timeout=40, headers={
