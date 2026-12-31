@@ -20,7 +20,25 @@ const api = async (path, opts = {}) => {
 const _errTxt = (e) => { const m = e.message.replace(/^\d+\s*/, "");
   try { const j = JSON.parse(m); return typeof j.detail === "string" ? j.detail : m; } catch { return m; } };
 const toast = (msg) => { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => (t.hidden = true), 3000); };
-const modal = (html) => { $("#modal-body").innerHTML = html; $("#modal").showModal(); };
+const modal = (html) => { $("#modal-body").innerHTML = html; if (!$("#modal").open) $("#modal").showModal(); };
+// Abre la ventana con su silueta mientras llegan los datos. Si algo falla lo dice ahí mismo; si la cierran antes, no la reabre.
+async function modalCargando(forma, promesa) {
+  if (forma === "lista" && $("#modal").open) return promesa;      // solo se actualiza lo que ya está a la vista
+  modal(skModal(forma));
+  const silueta = $("#modal-body").firstElementChild;
+  try {
+    const r = await promesa;
+    if (!silueta.isConnected || !$("#modal").open) throw new Error("Cancelado");
+    return r;
+  } catch (e) {
+    if (silueta.isConnected && $("#modal").open) {
+      if (e.message === "Cancelado") $("#modal").close();
+      else $("#modal-body").innerHTML = empty("alert", "No pude cargar esto", "Revisa que el programa siga abierto e intenta de nuevo.");
+    }
+    throw new Error("Cancelado");
+  }
+}
+addEventListener("unhandledrejection", (e) => { if (e.reason?.message === "Cancelado") e.preventDefault(); });
 const ic = (name, cls = "") => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -118,6 +136,15 @@ function lineaTiempo(a) {
 }
 
 // ---------- Secciones ----------
+// Mientras una sección carga por primera vez se ve su silueta (web/siluetas.js). Después, al volver, se ve lo último
+// que tenía y se actualiza sin parpadear.
+function cargar(name) {
+  const caja = document.getElementById(name);
+  if (!caja.dataset.lista && !caja.querySelector(":scope > .sk-caja")) { caja.innerHTML = silueta(name); caja.setAttribute("aria-busy", "true"); }
+  const fin = () => { caja.dataset.lista = "1"; caja.removeAttribute("aria-busy"); };
+  return loaders[name]().then(fin, (e) => { caja.removeAttribute("aria-busy"); delete caja.dataset.lista; showError(name)(e); });
+}
+function vaciarSecciones() { document.querySelectorAll(".tab").forEach((s) => { s.innerHTML = ""; delete s.dataset.lista; }); }
 // 4 secciones en el menú. Lo demás son páginas de detalle: `PADRE` dice bajo cuál sección quedan marcadas y a dónde vuelven.
 const loaders = {};
 const PADRE = { agenda: "urgente", preguntas: "urgente", piloto: "cola" };
@@ -135,7 +162,7 @@ function openTab(name) {
   });
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === name));
   try { localStorage.setItem("tab", name); } catch {}
-  loaders[name]?.().catch(showError(name));
+  cargar(name);
 }
 const showError = (name) => (e) => {
   $("#" + name).innerHTML = `<div class="panel">${empty("alert", "No pude cargar esta sección", `El programa no respondió (${esc(e.message).slice(0, 120)}). Revisa que siga abierto y recarga.`)}</div>`;
@@ -233,7 +260,9 @@ async function enviarConexion(k, form) {
 
 async function verConexiones() {
   let cx;
-  try { cx = await api("/conexiones"); } catch { return toast("No pude leer las conexiones"); }
+  const abierta = $("#modal").open && $("#modal-body .con-list:not(.sk-caja *)");
+  try { cx = await (abierta ? api("/conexiones") : modalCargando("conexiones", api("/conexiones"))); }
+  catch (e) { if (abierta) toast("No pude leer las conexiones"); return; }
   const rows = estadoConexiones(window._cfg || { cv: true }, cx);
   window._conn = rows; window._connRevisando = cx.revisando;
   const html = `<h3>Conexiones</h3><div class="s">Las cuentas que usa el programa. Revisa cada 3 horas que la sesión siga viva; si alguna se cae, toca <b>Conectar</b>.</div>
@@ -698,7 +727,7 @@ async function accionAsesor(id, a) {
   refresh();
 }
 async function verCorreo(id) {
-  const e = await api(`/correos/${id}`);
+  const e = await modalCargando("correo", api(`/correos/${id}`));
   const links = (e.links || []).map((l) => { const [lab, url] = l.includes(" | ") ? l.split(" | ") : ["", l];
     return `<li><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(lab || url).slice(0, 90)}</a></li>`; }).join("");
   modal(`<h3>${esc(e.subject || "(sin asunto)")}</h3><div class="s">${esc(e.sender)} · ${fmt(e.received_at)}</div>
@@ -986,8 +1015,7 @@ async function lote(a) {
   toast(`${ids.length} ${a === "aprobar" ? "aprobadas, enviando" : "descartadas"}`); loaders.cola();
 }
 async function respuestas(id) {
-  let j = await api(`/vacantes/${id}`);
-  if (!j.prepared) j = await api(`/cola/${id}/preparar`, { method: "POST" });
+  const j = await modalCargando("carta", api(`/vacantes/${id}`).then((x) => (x.prepared ? x : api(`/cola/${id}/preparar`, { method: "POST" }))));
   const rows = Object.entries(j.prepared || {}).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("");
   modal(`<h3>${esc(j.title)}</h3><div class="s">${esc(j.company_name)}</div>
     <h4>Carta</h4><textarea id="carta" readonly>${esc(j.cover_letter || "")}</textarea>
@@ -1299,7 +1327,7 @@ function pintarPregunta(qOrId) {
   const s = SUG[q.id] || { estado: "cargando" };
   const conf = { alta: ["ok", "Muy segura"], media: ["warn", "Revísala"], baja: ["bad", "Poco segura"] }[s.confianza] || ["", ""];
   let caja = "";
-  if (s.estado === "cargando") caja = `<div class="sug cargando"><span class="spin" aria-hidden="true"></span>DeepSeek está pensando una respuesta con tus datos…</div>`;
+  if (s.estado === "cargando") caja = `<div class="sug cargando"><span class="spin" aria-hidden="true"></span>DeepSeek está pensando una respuesta con tus datos…</div><div class="sug-sk" aria-hidden="true">${sk("92%")}${sk("64%")}</div>`;
   else if (s.estado === "error") caja = `<div class="sug"><span class="muted">DeepSeek no respondió.</span> <button class="btn sm ghost" onclick="pedirSugerencia(${q.id}, true)">${ic("refresh")}Reintentar</button></div>`;
   else if (s.estado === "lista" && s.sin_sentido) caja = `<div class="sug rara">${ic("alert", "sm")}<div><b>Esto no parece una pregunta de verdad.</b> <span class="muted">${esc(s.explicacion || "Parece un texto suelto del formulario.")}</span>
       <div class="acts"><button class="btn sm primary" onclick="quitarPregunta(${q.id})">${ic("x")}Quitar pregunta</button>
@@ -1621,6 +1649,7 @@ const _codigoUrl = new URLSearchParams(location.search).get("invitacion") || "";
 const _tokenUrl = new URLSearchParams(location.search).get("restablecer") || "";
 // Página principal (sin sesión). «Atrás» del navegador vuelve del formulario a la página.
 function mostrarPortada() {
+  olvidarSesion();
   _usuario = null; document.body.classList.add("sin-sesion"); $("#auth").hidden = true; $("#portada").hidden = false;
   if ($("#modal").open) $("#modal").close();
   $("#auth-form").reset(); ocultarClaves(); scrollTo(0, 0);
@@ -1633,7 +1662,10 @@ async function abrirEntrada(modo) {
 function volverPortada() { if (history.state?.entrada) history.back(); else mostrarPortada(); }
 addEventListener("popstate", () => { if (!_usuario && !$("#auth").hidden) mostrarPortada(); });
 const poIr = (id) => document.getElementById(id).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+// Sin sesión no queda nada de la cuenta anterior en pantalla
+function olvidarSesion() { vaciarSecciones(); try { localStorage.removeItem("con-sesion"); } catch {} }
 async function mostrarEntrada(modo) {
+  olvidarSesion();
   $("#portada").hidden = true;
   _usuario = null; document.body.classList.add("sin-sesion"); $("#auth").hidden = false;
   if ($("#modal").open) $("#modal").close();
@@ -1707,7 +1739,7 @@ async function cerrarSesion() {
 }
 
 // ---------- Arranque ----------
-function refresh() { if (!_usuario && !window.DEMO_API) return; loaders[_tab]?.().catch(showError(_tab)); }
+function refresh() { if (!_usuario && !window.DEMO_API) return; cargar(_tab); }
 let _arrancado = false;
 // ---------- Primeros pasos: asistente para una cuenta nueva ----------
 const PASO_AYUDA = {
@@ -1814,7 +1846,7 @@ function pedirClave() {
 }
 async function misSesiones() {
   $("#me-menu").hidden = true;
-  const ss = await api("/auth/sesiones");
+  const ss = await modalCargando("lista", api("/auth/sesiones"));
   const otras = ss.filter((x) => !x.actual).length;
   modal(`<h3>Seguridad y sesiones</h3>
     <div class="s">Dónde está abierta tu cuenta. Si ves algo que no reconoces, ciérralo y cambia tu contraseña.</div>
@@ -1851,7 +1883,7 @@ async function cambiarClave() {
 // ---------- Administrar cuentas (solo admin) ----------
 async function administrar() {
   $("#me-menu").hidden = true;
-  const r = await api("/admin/usuarios");
+  const r = await modalCargando("lista", api("/admin/usuarios"));
   modal(`<h3>Administrar cuentas</h3>
     <div class="s">Quién usa el programa. Desactivar una cuenta no borra sus datos: solo deja de poder entrar y el piloto deja de trabajar por ella.</div>
     <div class="ses-l mt">${r.usuarios.map((x) => `<div class="ses adm ${x.activo ? "" : "off"}">
@@ -1877,15 +1909,28 @@ const admLimite = (id, v) => admAccion(() => api(`/admin/usuarios/${id}`, { meth
 const admCerrar = (id) => admAccion(() => api(`/admin/usuarios/${id}/cerrar-sesiones`, { method: "POST" }), "Sesiones cerradas");
 const admLimiteDef = (v) => admAccion(() => api("/admin/ajustes", { method: "PUT", body: { ia_limite_diario: Number(v) } }), "Límite guardado");
 
+function seccionInicial() {
+  let s = "urgente"; try { s = location.hash.slice(1) || localStorage.getItem("tab") || "urgente"; } catch {}
+  return loaders[s] ? s : "urgente";
+}
+// Si en este navegador había sesión, el panel se dibuja de una con su silueta en vez de una pantalla vacía
+function anticiparPanel() {
+  try { if (!localStorage.getItem("con-sesion")) return; } catch { return; }
+  const name = seccionInicial();
+  document.body.classList.remove("sin-sesion");
+  document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === name));
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === (PADRE[name] || name)));
+  const caja = document.getElementById(name);
+  caja.innerHTML = silueta(name); caja.setAttribute("aria-busy", "true");
+}
 function entrarAlPanel(u) {
   _usuario = u; document.body.classList.remove("sin-sesion"); $("#auth").hidden = true; $("#portada").hidden = true;
   $("#me-ini").textContent = u.iniciales; $("#me-nombre").textContent = u.nombre; $("#me-correo").textContent = u.correo;
   $("#me-invitar").hidden = u.rol !== "admin"; $("#me-admin").hidden = u.rol !== "admin"; $("#me-sistema").hidden = u.rol !== "admin";
+  try { localStorage.setItem("con-sesion", "1"); } catch {}
   if (_arrancado) return refresh();
   _arrancado = true;
-  let start = "urgente"; try { start = location.hash.slice(1) || localStorage.getItem("tab") || "urgente"; } catch {}
-  if (!loaders[start]) start = "urgente";
-  openTab(start);
+  openTab(seccionInicial());
   if (!window.DEMO_API) api("/primeros-pasos").then((pp) => {
     const llave = `asistente-visto-${u.id}`;
     if (!pp.pasos[0].hecho && !sessionStorage.getItem(llave)) { sessionStorage.setItem(llave, "1"); asistente("datos"); }
@@ -1896,8 +1941,8 @@ function entrarAlPanel(u) {
 }
 if (window.DEMO_API) entrarAlPanel({ nombre: "Modo de prueba", correo: "", iniciales: "AG", rol: "admin" });
 else if (_tokenUrl) mostrarEntrada("restablecer");
-else api("/auth/yo").then(entrarAlPanel)
-  .catch((e) => (e.message.startsWith("401") ? (_codigoUrl ? mostrarEntrada() : mostrarPortada()) : toast("No pude conectar con el servidor: recarga la página")));
+else { anticiparPanel(); api("/auth/yo").then(entrarAlPanel)
+  .catch((e) => (e.message.startsWith("401") ? (_codigoUrl ? mostrarEntrada() : mostrarPortada()) : toast("No pude conectar con el servidor: recarga la página"))); }
 
 
 // ---------- Buzón de publicaciones (Instagram, Facebook, TikTok, WhatsApp, noticias…) ----------
@@ -1966,7 +2011,7 @@ async function invitar() {
       <input id="inv-nota" maxlength="80" placeholder="Ej.: Laura, compañera de la U"></div>
     <button class="btn primary" id="inv-ok" onclick="invitarCrear()">${ic("plus")}Crear código</button>
     <div id="inv-nuevo"></div>
-    <h4 class="inv-h">Invitaciones</h4><div id="inv-lista" class="muted">Cargando…</div>`);
+    <h4 class="inv-h">Invitaciones</h4><div id="inv-lista" class="muted">${skFilas(2)}</div>`);
   invitarLista();
 }
 async function invitarCrear() {
