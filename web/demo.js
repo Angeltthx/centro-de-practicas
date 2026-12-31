@@ -75,10 +75,22 @@
     "/cuentas": [{ portal_key: "workday:empresa", status: "activa", last_error: null }, { portal_key: "pandape", status: "activa", last_error: null }],
     "/empresas": [{ id: 1, name: "Banco Cóndor", nit: "900000000", rues_status: "activa" }, { id: 2, name: "Fluido Tech", nit: null, rues_status: null }],
   };
+  const dia = (n) => at(n).slice(0, 10);
+  const linkedin = { faltan: 0, preparando: false, error: null, ia: true, perfil: null, vigilado: at(0, 7),
+    rutina: [{ dia: 0, hora: "09:00" }, { dia: 2, hora: "09:00" }, { dia: 4, hora: "17:30" }], conexion: { ok: false, app: false, nombre: null, dias: null },
+    pendientes: [
+      { id: 1, cuando: at(2), tema: "Un modelo abierto que corre en el portátil", estado: "borrador", fuente_titulo: "Titular de ejemplo", fuente_url: "https://example.com", aviso: null,
+        texto: "Salió un modelo abierto que corre en un portátil normal y responde casi como los grandes de hace un año\n\nLo que me gusta es que uno lo puede probar sin mandar nada a la nube\nPara revisar código privado eso cambia bastante la cuenta\n\nTodavía no sé qué tan bien aguanta contextos largos, y ahí es donde los pequeños se caen\n\nAlguien ya lo puso a trabajar en algo real?" },
+      { id: 2, cuando: at(4), tema: "Agentes que revisan código", estado: "aprobada", fuente_titulo: "Otro titular", fuente_url: "https://example.com", aviso: null, texto: "Texto de ejemplo ya aprobado\n\nOtra línea de ejemplo" },
+      { id: 3, cuando: at(6, 17, 30), tema: "Un paquete de npm con malware", estado: "revisar", fuente_titulo: "Titular", fuente_url: "https://example.com", aviso: "Se cortó la conexión mientras publicaba. Mira en tu perfil si salió", texto: "Texto de ejemplo" }],
+    ideas: ["Un modelo encuentra una falla de 27 años en OpenBSD", "Cómo autenticar agentes de IA que usan herramientas", "Código generado por IA que funciona pero no es seguro"].map((t, i) => ({ id: i + 1, titulo_es: t, fuente: ["GitHub", "Stack Overflow", "ESET"][i], url: "https://example.com", por_que: "Tiene que ver con lo que estudias y es un debate de esta semana" })),
+    publicadas: [{ id: 9, tema: "Primer tema publicado", estado: "publicada", publicada_at: at(-6), urn: "urn:li:share:1", texto: "Texto de ejemplo publicado" }],
+    ajustes: { temas: ["Modelos de IA nuevos", "Nuevas tecnologías", "Ciberseguridad"], nunca: ["Empresa Ejemplo"], opciones: ["Modelos de IA nuevos", "Nuevas tecnologías", "Ciberseguridad", "Desarrollo de software", "Nube e infraestructura", "Datos"] } };
   window.DEMO_API = async (path, opts = {}) => {
     if (opts.method && opts.method !== "GET") return { msg: "Modo de prueba: no se guardó nada", iniciada: false };
     const p = path.split("?")[0];
     if (p.startsWith("/cola")) return vac;
+    if (p === "/linkedin") return linkedin;
     if (p.startsWith("/correos/")) return correos.find((e) => e.id === +p.split("/")[2]) || correos[0];
     if (p.startsWith("/correos")) return correos;
     if (p.startsWith("/vacantes/")) return { ...vac[0], cover_letter: "Carta de ejemplo.", prepared: { Nombre: "Ana Pérez" }, description: "Descripción de ejemplo." };

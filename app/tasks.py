@@ -100,6 +100,12 @@ def t_recordatorios(s: Session) -> str:
     return f"{len(env)} avisos" + (": " + " | ".join(env) if env else "")
 
 
+def t_linkedin(s: Session) -> str:
+    from app import linkedin
+    return linkedin.preparar(s)
+
+
+
 def t_conexiones(s: Session) -> str:
     from app import connections
     return connections.resumen_texto(connections.check_all())
@@ -114,6 +120,7 @@ TASKS = {
     "estados": ("Revisar estados en portales", t_estados),
     "conexiones": ("Revisar conexiones", t_conexiones),
     "recordatorios": ("Recordatorios de pruebas", t_recordatorios),
+    "linkedin": ("Buscar temas y escribir los borradores de LinkedIn", t_linkedin),
     "piloto": ("Piloto automático: aprobar vacantes afines", t_piloto),
     "jornada": ("Jornada diaria: buscar y postularse hasta la meta", t_jornada),
 }
@@ -163,6 +170,9 @@ def puede_correr(name: str) -> tuple[bool, str]:
         if vault.get_secret("gmail_app_password") or usuario.ruta("sessions", "outlook").exists():
             return True, ""
         return False, "sin correo conectado"
+    if name == "linkedin":                         # solo quien ya usa esa sección
+        from app import linkedin
+        return linkedin.activo(), "no usa la sección LinkedIn"
     if name in ("jornada", "buscar", "piloto"):
         return autopilot.listo()
     if name in ("postular", "estados"):            # lo aprobado a mano y el seguimiento no dependen del piloto
@@ -182,6 +192,19 @@ def _para_todos(name: str) -> None:
                 run_task(name)
             except Exception:  # noqa: BLE001  (un usuario con problemas no frena a los demás)
                 log.exception("Tarea %s, usuario %s", name, uid)
+
+
+def _publicar_linkedin(solo_revisar: bool = False) -> None:
+    """Manda a LinkedIn lo aprobado que ya llegó a su hora. No queda en TaskRun: corre cada dos minutos."""
+    from app import linkedin
+    for uid in usuarios_activos():
+        with usuario.como(uid):
+            try:
+                if linkedin.activo():
+                    with Session(engine()) as s:
+                        (linkedin.al_arrancar if solo_revisar else linkedin.publicar_pendientes)(s)
+            except Exception:  # noqa: BLE001
+                log.exception("Publicar en LinkedIn, usuario %s", uid)
 
 
 def _jornada_de(uid: int) -> None:
@@ -279,6 +302,11 @@ def start_scheduler() -> BackgroundScheduler:
     sch.add_job(_para_todos, "interval", minutes=30, args=["postular"], id="postular")
     sch.add_job(_para_todos, "interval", hours=1, args=["recordatorios"], id="recordatorios",
                 next_run_time=ahora + timedelta(minutes=2))
+    # LinkedIn: cada mañana mira qué hay nuevo y completa los borradores; lo aprobado sale a su hora
+    sch.add_job(_para_todos, "cron", hour=7, args=["linkedin"], id="linkedin")
+    _publicar_linkedin(solo_revisar=True)
+    sch.add_job(_publicar_linkedin, "interval", minutes=2, id="linkedin_publicar",
+                next_run_time=ahora + timedelta(seconds=40))
     # Revisa que cada sesión siga viva; la primera, un minuto después de arrancar
     sch.add_job(_para_todos, "interval", hours=3, args=["conexiones"], id="conexiones",
                 next_run_time=ahora + timedelta(minutes=1))

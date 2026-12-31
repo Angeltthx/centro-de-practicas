@@ -79,7 +79,7 @@ const STATUS_COLOR = { enviada: "#5b8cff", vista: "#b98cff", prueba: "#ffb547", 
   rechazada: "#ff6b6b", sin_respuesta: "#8692b0", retirada: "#5d6886" };
 const STATUS_TONE = { vista: "blue", prueba: "warn", entrevista: "ok", oferta: "ok", rechazada: "bad" };
 const TAREA_TXT = { correo: "Leyendo correo", clasificar: "Clasificando", buscar: "Buscando vacantes", rues: "Verificando empresas",
-  postular: "Enviando postulaciones", estados: "Revisando estados", piloto: "Aprobando vacantes", jornada: "Jornada de postulaciones", conexiones: "Revisando conexiones" };
+  postular: "Enviando postulaciones", estados: "Revisando estados", piloto: "Aprobando vacantes", jornada: "Jornada de postulaciones", conexiones: "Revisando conexiones", linkedin: "Buscando temas y escribiendo" };
 const FILTRO_TXT = { apta: "Apta", por_verificar: "Por verificar", confidencial: "Confidencial", descartada: "Descartada" };
 const COLA_TXT = { nuevo: "Nueva", aprobada: "Aprobada", enviada: "Enviada", manual: "Necesita tu clic", error: "Error", descartada: "Descartada" };
 
@@ -145,7 +145,7 @@ function cargar(name) {
   return loaders[name]().then(fin, (e) => { caja.removeAttribute("aria-busy"); delete caja.dataset.lista; showError(name)(e); });
 }
 function vaciarSecciones() { document.querySelectorAll(".tab").forEach((s) => { s.innerHTML = ""; delete s.dataset.lista; }); }
-// 4 secciones en el menú. Lo demás son páginas de detalle: `PADRE` dice bajo cuál sección quedan marcadas y a dónde vuelven.
+// 5 secciones en el menú. Lo demás son páginas de detalle: `PADRE` dice bajo cuál sección quedan marcadas y a dónde vuelven.
 const loaders = {};
 const PADRE = { agenda: "urgente", preguntas: "urgente", piloto: "cola" };
 const SECCION = { urgente: "Inicio", cola: "Vacantes" };
@@ -325,6 +325,7 @@ async function loadResumen() {
   ["#me-alert", "#me-alert2"].forEach((s) => { $(s).hidden = !faltaPerfil; });
   $("#me-btn").setAttribute("aria-label", faltaPerfil ? `Tu cuenta: faltan ${faltaPerfil} datos en tu perfil` : "Tu cuenta");
   $("#n-cola").textContent = r.cola || "";
+  $("#n-linkedin").textContent = r.linkedin || "";
   const run = r.tareas_en_curso;
   $("#running").hidden = !run.length;
   $("#running-txt").textContent = run.map((t) => TAREA_TXT[t] || t).join(", ");
@@ -1321,6 +1322,8 @@ loaders.bandeja = async () => {
   montarVista("bandeja");
   bindTasks($("#bandeja"));
 };
+
+loaders.linkedin = cargarLinkedin;      // web/linkedin.js
 
 // ---------- Preguntas ----------
 // Cada pregunta trae una respuesta sugerida por DeepSeek (con todo tu perfil): la apruebas, la editas o la descartas

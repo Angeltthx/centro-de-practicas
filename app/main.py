@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, col, or_, select
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, profile, tasks, usuario, vault
+from app import auth, linkedin, linkedin_api, profile, tasks, usuario, vault
 from app.config import ROOT, get_settings
 from app.db import engine, get_session
 from app.agenda import visibles
@@ -87,7 +87,7 @@ def health():
 
 # ---------- Cuentas y sesiones (app/auth.py, PLAN_SESIONES.md) ----------
 _PUBLICAS = {"/api/health", "/api/auth/estado", "/api/auth/entrar", "/api/auth/registro", "/api/auth/recuperar",
-             "/api/auth/restablecer"}
+             "/api/auth/restablecer", linkedin_api.RUTA}
 _SEGUROS = {"GET", "HEAD", "OPTIONS"}
 
 
@@ -366,10 +366,163 @@ def resumen(s: Session = Depends(get_session)):
                                              col(Job.filter_status).in_(["apta", "por_verificar"]))).all()),
         "manuales": len(s.exec(select(Job).where(col(Job.queue_state).in_(["manual", "error"]))).all()),
         "preguntas": len(s.exec(select(Answer).where(Answer.answer.is_(None))).all()),
+        "linkedin": linkedin.por_aprobar(s),
         "postulaciones": dict(Counter(str(a.status.value if hasattr(a.status, "value") else a.status) for a in apps)),
         "config": config_status(),
         "tareas_en_curso": tasks.running(),
     }
+
+
+# ---------- LinkedIn: borradores de publicaciones ----------
+def _linkedin_ia(fn):
+    """Corre algo que le pide un texto a la IA y traduce sus fallos a mensajes del panel."""
+    from app import llm
+    try:
+        return fn()
+    except LookupError:
+        raise HTTPException(404)
+    except llm.LLMNotConfigured as e:
+        raise HTTPException(503, str(e))
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(400, str(e))
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).exception("LinkedIn, escribir")
+        raise HTTPException(502, "La IA no respondió; intenta de nuevo")
+
+
+@app.get("/api/linkedin")
+def linkedin_panel(s: Session = Depends(get_session)):
+    return linkedin.panel(s)
+
+
+@app.put("/api/linkedin/ajustes")
+def linkedin_ajustes(data: dict = Body(...)):
+    try:
+        return linkedin.guardar_ajustes(data.get("temas"), data.get("nunca"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/linkedin/ideas/{iid}/escribir")
+def linkedin_escribir(iid: int, s: Session = Depends(get_session)):
+    return _linkedin_ia(lambda: linkedin.escribir_de(s, iid))
+
+
+@app.delete("/api/linkedin/ideas/{iid}")
+def linkedin_quitar_idea(iid: int, s: Session = Depends(get_session)):
+    try:
+        linkedin.quitar_idea(s, iid)
+    except LookupError:
+        raise HTTPException(404)
+    return {"ok": True}
+
+
+@app.post("/api/linkedin/perfil")
+def linkedin_perfil(data: dict = Body(...)):
+    import base64
+    try:
+        raw = base64.b64decode(data.get("contenido", ""), validate=True)
+    except ValueError:
+        raise HTTPException(400, "Archivo dañado")
+    if len(raw) > 30 * 1024 * 1024:
+        raise HTTPException(400, "El archivo pesa más de 30 MB")
+    try:
+        return linkedin.importar_perfil(raw)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/linkedin/preparar")
+def linkedin_preparar():
+    return {"iniciada": tasks.run_async("linkedin")}
+
+
+@app.put("/api/linkedin/rutina")
+def linkedin_rutina(data: list[dict] = Body(...), s: Session = Depends(get_session)):
+    try:
+        return linkedin.guardar_rutina(s, data)
+    except (ValueError, KeyError, TypeError) as e:
+        raise HTTPException(400, str(e) if type(e) is ValueError else "Esa rutina no es válida")
+
+
+@app.put("/api/linkedin/publicaciones/{pid}")
+def linkedin_editar(pid: int, data: dict = Body(...), s: Session = Depends(get_session)):
+    """Un cambio a la vez: `texto`, `cuando` (fecha y hora) o `estado`."""
+    try:
+        if data.get("texto") is not None:
+            return linkedin.editar(s, pid, str(data["texto"]))
+        if data.get("cuando"):
+            return linkedin.mover(s, pid, datetime.fromisoformat(str(data["cuando"])))
+        return linkedin.cambiar_estado(s, pid, str(data.get("estado") or ""))
+    except LookupError:
+        raise HTTPException(404)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/linkedin/publicaciones/{pid}/publicar")
+def linkedin_publicar_ya(pid: int, s: Session = Depends(get_session)):
+    if not linkedin_api.estado()["ok"]:
+        raise HTTPException(409, "Falta el permiso de LinkedIn para publicar")
+    try:
+        return linkedin.publicar_una(s, pid, ("borrador", "aprobada"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+def _linkedin_regreso(request: Request) -> str:
+    """Dirección a la que LinkedIn devuelve a la persona; debe ser idéntica a la registrada en su aplicación."""
+    base = f"http://localhost:{request.url.port or 80}" if _en_pc(request) else get_settings().url_publica.rstrip("/")
+    return base + linkedin_api.RUTA
+
+
+@app.get("/api/linkedin/conexion")
+def linkedin_conexion(request: Request):
+    return {**linkedin_api.estado(), "regreso": _linkedin_regreso(request)}
+
+
+@app.post("/api/linkedin/conexion")
+def linkedin_conectar(request: Request, data: dict = Body(default={})):
+    if data.get("id") or data.get("secreto"):
+        _confirmado(request)                     # guarda un secreto en el baúl
+    try:
+        return {"url": linkedin_api.empezar(_linkedin_regreso(request), str(data.get("id") or ""), str(data.get("secreto") or ""))}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/linkedin/conexion")
+def linkedin_desconectar():
+    linkedin_api.desconectar()
+    return {"ok": True}
+
+
+@app.get(linkedin_api.RUTA)
+def linkedin_autorizado(request: Request, code: str = "", state: str = "", error: str = ""):
+    """Regreso de LinkedIn. Llega sin sesión cuando el panel está en 127.0.0.1 (esta dirección es localhost), por eso el
+    dueño sale del `state`, que solo conoce quien empezó. Con dominio propio, además debe ser la misma sesión."""
+    dueno = linkedin_api.dueno_de(state)
+    if dueno and not _en_pc(request):
+        u = auth.validar(request.cookies.get(auth.COOKIE), False)
+        dueno = dueno if u and u.id == dueno[0] else None
+    res = "error"
+    if dueno and code and not error:
+        with usuario.como(dueno[0]):
+            try:
+                linkedin_api.terminar(code, dueno[1])
+                res = "ok"
+            except ValueError as e:
+                logging.getLogger(__name__).warning("LinkedIn, conectar: %s", e)
+                res = "producto" if "producto" in str(e) else "error"
+    elif error:
+        res = "cancelado"
+    base = f"http://127.0.0.1:{request.url.port or 80}" if _en_pc(request) else ""
+    return Response(status_code=303, headers={"Location": f"{base}/?linkedin={res}#linkedin"})
+
+
+@app.post("/api/linkedin/publicaciones/{pid}/otra")
+def linkedin_otra(pid: int, data: dict = Body(default={}), s: Session = Depends(get_session)):
+    return _linkedin_ia(lambda: linkedin.otra_version(s, pid, str(data.get("instruccion") or "")))
 
 
 # ---------- Urgente ----------

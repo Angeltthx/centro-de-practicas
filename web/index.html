@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <link rel="manifest" href="/static/manifest.webmanifest">
   <meta name="theme-color" content="#1e2a6b">
-  <link rel="stylesheet" href="/static/styles.css?v=32">
+  <link rel="stylesheet" href="/static/styles.css?v=35">
   <link rel="stylesheet" href="/static/portada.css?v=1">
 </head>
 <body class="sin-sesion">
@@ -44,6 +44,8 @@
       <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
       <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18H7Z"/></symbol>
       <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.5-1.5a4 4 0 0 0-5-5l3 3-2 2-3-3Z"/></symbol>
+      <symbol id="i-megafono" viewBox="0 0 24 24"><path d="M4 10v4h3l9 5V5l-9 5H4Z"/><path d="M19.5 9.5a4 4 0 0 1 0 5M8 14.5l1 5h2.5l-1-4"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
       <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
       <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
       <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></symbol>
@@ -170,6 +172,7 @@
         <button data-tab="cola"><svg class="i"><use href="#i-layers"/></svg>Vacantes<b id="n-cola" class="soft"></b></button>
         <button data-tab="postulaciones"><svg class="i"><use href="#i-briefcase"/></svg>Postulaciones</button>
         <button data-tab="bandeja"><svg class="i"><use href="#i-inbox"/></svg>Correos</button>
+        <button data-tab="linkedin"><svg class="i"><use href="#i-megafono"/></svg>LinkedIn<b id="n-linkedin" class="soft"></b></button>
       </nav>
       <div class="top-right">
         <button class="connpill" id="connpill" hidden onclick="verConexiones()"></button>
@@ -199,6 +202,7 @@
     <section id="postulaciones" class="tab"></section>
     <section id="piloto" class="tab"></section>
     <section id="bandeja" class="tab"></section>
+    <section id="linkedin" class="tab"></section>
     <section id="perfil" class="tab"></section>
     <section id="preguntas" class="tab"></section>
     <section id="sistema" class="tab"></section>
@@ -221,9 +225,10 @@
     </form>
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
-  <script src="/static/demo.js?v=4"></script>
+  <script src="/static/demo.js?v=6"></script>
   <script src="/static/vistas.js?v=2"></script>
-  <script src="/static/siluetas.js?v=1"></script>
-  <script src="/static/app.js?v=44"></script>
+  <script src="/static/siluetas.js?v=3"></script>
+  <script src="/static/linkedin.js?v=5"></script>
+  <script src="/static/app.js?v=46"></script>
 </body>
 </html>
