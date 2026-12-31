@@ -48,11 +48,47 @@ Function RutaChrome()
     Next
 End Function
 
+' Perfil de Chrome donde se abre el panel. Cada perfil guarda sus propias sesiones: si se abriera en el ultimo
+' usado, pediria entrar otra vez al cambiar de perfil. Queda fijo en data\perfil_chrome.txt (p. ej. "Profile 18").
+Function PerfilChrome()
+    Dim base, archivo, f, texto, re, m
+    PerfilChrome = ""
+    On Error Resume Next
+    base = sh.ExpandEnvironmentStrings("%LocalAppData%\Google\Chrome\User Data")
+    archivo = dir & "\data\perfil_chrome.txt"
+    If fso.FileExists(archivo) Then
+        Set f = fso.OpenTextFile(archivo, 1)
+        texto = Trim(Replace(Replace(f.ReadAll, vbCr, ""), vbLf, ""))
+        f.Close
+        If texto <> "" And fso.FolderExists(base & "\" & texto) Then
+            PerfilChrome = texto
+            Exit Function
+        End If
+    End If
+    texto = ""
+    Set f = fso.OpenTextFile(base & "\Local State", 1)
+    texto = f.ReadAll
+    f.Close
+    Set re = New RegExp
+    re.Pattern = """last_used"":""([^""\\/]+)"""
+    Set m = re.Execute(texto)
+    If m.Count > 0 Then
+        If fso.FolderExists(base & "\" & m(0).SubMatches(0)) Then
+            PerfilChrome = m(0).SubMatches(0)
+            Set f = fso.CreateTextFile(archivo, True)
+            f.Write PerfilChrome
+            f.Close
+        End If
+    End If
+End Function
+
 If Not silencioso Then
-    Dim chrome
+    Dim chrome, perfil
     chrome = RutaChrome()
     If chrome <> "" Then
-        sh.Run """" & chrome & """ --app=" & URL & " --window-size=1440,920", 1, False
+        perfil = PerfilChrome()
+        If perfil <> "" Then perfil = " --profile-directory=""" & perfil & """"
+        sh.Run """" & chrome & """" & perfil & " --app=" & URL & " --window-size=1440,920", 1, False
     Else
         sh.Run URL
     End If

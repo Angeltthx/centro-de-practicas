@@ -7,7 +7,8 @@ Seguridad:
 - Contraseñas con hash Argon2 (pwdlib). Nunca se guardan tal cual.
 - Token de sesión aleatorio de 256 bits; en la base se guarda solo su SHA-256, así que robar la base
   no entrega tokens que sirvan.
-- La sesión vence a los 30 días (se renueva con el uso) o a los 7 días sin uso.
+- La sesión vence a los 30 días (se renueva con el uso) o a los 7 días sin uso. En el mismo PC donde corre el
+  programa (127.0.0.1) no vence: dura hasta «Cerrar sesión» (decisión del usuario, 30 dic 2026).
 - Máximo 10 intentos fallidos por correo y por IP cada 15 minutos.
 - El mismo error para "correo no existe" y "clave mala", con el mismo tiempo de respuesta.
 """
@@ -20,13 +21,15 @@ from typing import Optional
 
 from pwdlib import PasswordHash
 from sqlalchemy.orm import registry
-from sqlmodel import Field, Session, SQLModel, create_engine, func, select
+from sqlmodel import Field, Session, SQLModel, create_engine, func, or_, select
 
 from app.config import DATA
 
 COOKIE = "cp_sesion"
 DURACION = timedelta(days=30)
 INACTIVIDAD = timedelta(days=7)
+DURACION_PC = timedelta(days=36500)           # en este PC: hasta que se cierre a mano
+COOKIE_PC = timedelta(days=400)               # lo máximo que acepta Chrome; se renueva cada vez que se abre el panel
 RENOVAR_CADA = timedelta(minutes=5)       # no escribir en la base en cada petición
 VENTANA_INTENTOS = timedelta(minutes=15)
 MAX_INTENTOS = 10
@@ -247,18 +250,24 @@ def autenticar(correo: str, clave: str, ip: str = "") -> Usuario:
         return u
 
 
-def crear_sesion(usuario_id: int, agente: str = "", ip: str = "") -> str:
+def _fija(ses: "Sesion") -> bool:
+    """Sesión de este PC: no vence por tiempo ni por falta de uso."""
+    return ses.vence - ses.ultimo_uso > DURACION * 2
+
+
+def crear_sesion(usuario_id: int, agente: str = "", ip: str = "", en_pc: bool = False) -> str:
     """Devuelve el token (solo existe aquí y en la cookie)."""
     token = secrets.token_urlsafe(32)
     with Session(engine()) as s:
-        s.add(Sesion(usuario_id=usuario_id, token_hash=_hash_token(token), vence=now() + DURACION,
+        s.add(Sesion(usuario_id=usuario_id, token_hash=_hash_token(token), vence=now() + (DURACION_PC if en_pc else DURACION),
                      agente=(agente or "")[:300], ip=ip or ""))
         s.commit()
     return token
 
 
-def validar(token: Optional[str]) -> Optional[Usuario]:
-    """Usuario dueño del token, o None si no existe, venció, lleva 7 días sin uso o la cuenta está inactiva."""
+def validar(token: Optional[str], en_pc: bool = False) -> Optional[Usuario]:
+    """Usuario dueño del token, o None si no existe, venció, lleva 7 días sin uso o la cuenta está inactiva.
+    en_pc: la petición viene de este mismo PC, y su sesión pasa a ser fija."""
     if not token or len(token) > 200:
         return None
     with Session(engine()) as s:
@@ -266,15 +275,16 @@ def validar(token: Optional[str]) -> Optional[Usuario]:
         if not ses:
             return None
         t = now()
-        if ses.vence <= t or t - ses.ultimo_uso > INACTIVIDAD:
+        fija = _fija(ses)
+        if ses.vence <= t or (not fija and t - ses.ultimo_uso > INACTIVIDAD):
             s.delete(ses)
             s.commit()
             return None
         u = s.get(Usuario, ses.usuario_id)
         if not u or not u.activo:
             return None
-        if t - ses.ultimo_uso > RENOVAR_CADA:
-            ses.ultimo_uso, ses.vence = t, t + DURACION
+        if t - ses.ultimo_uso > RENOVAR_CADA or (en_pc and not fija):
+            ses.ultimo_uso, ses.vence = t, t + (DURACION_PC if fija or en_pc else DURACION)
             s.add(ses)
             s.commit()
             s.refresh(u)
@@ -474,7 +484,8 @@ def sesiones_activas(usuario_id: int) -> int:
     t = now()
     with Session(engine()) as s:
         return s.exec(select(func.count()).select_from(Sesion).where(
-            Sesion.usuario_id == usuario_id, Sesion.vence > t, Sesion.ultimo_uso > t - INACTIVIDAD)).one()
+            Sesion.usuario_id == usuario_id, Sesion.vence > t,
+            or_(Sesion.ultimo_uso > t - INACTIVIDAD, Sesion.vence > t + DURACION * 2))).one()
 
 
 def poner_activo(usuario_id: int, activo: bool) -> Usuario:

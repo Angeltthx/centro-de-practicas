@@ -91,6 +91,11 @@ _PUBLICAS = {"/api/health", "/api/auth/estado", "/api/auth/entrar", "/api/auth/r
 _SEGUROS = {"GET", "HEAD", "OPTIONS"}
 
 
+def _en_pc(request: Request) -> bool:
+    """El panel abierto en el mismo PC donde corre el programa (no en un servidor con dominio)."""
+    return request.url.hostname in ("127.0.0.1", "localhost") and _ip(request) in ("127.0.0.1", "::1")
+
+
 def _ip(request: Request) -> str:
     return request.client.host if request.client else ""
 
@@ -107,7 +112,7 @@ async def proteger(request: Request, call_next):
             return JSONResponse({"detail": "Origen no permitido"}, status_code=403)
     if path in _PUBLICAS:
         return await call_next(request)
-    u = await run_in_threadpool(auth.validar, request.cookies.get(auth.COOKIE))
+    u = await run_in_threadpool(auth.validar, request.cookies.get(auth.COOKIE), _en_pc(request))
     if not u:
         return JSONResponse({"detail": "Inicia sesión"}, status_code=401)
     request.state.usuario = u
@@ -119,12 +124,13 @@ async def proteger(request: Request, call_next):
 
 
 def _poner_cookie(request: Request, resp: Response, token: str) -> None:
-    resp.set_cookie(auth.COOKIE, token, max_age=int(auth.DURACION.total_seconds()), httponly=True, samesite="lax",
+    dura = auth.COOKIE_PC if _en_pc(request) else auth.DURACION
+    resp.set_cookie(auth.COOKIE, token, max_age=int(dura.total_seconds()), httponly=True, samesite="lax",
                     secure=request.url.scheme == "https" or get_settings().cookie_secure, path="/")
 
 
 def _entrar(request: Request, u) -> JSONResponse:
-    token = auth.crear_sesion(u.id, request.headers.get("user-agent", ""), _ip(request))
+    token = auth.crear_sesion(u.id, request.headers.get("user-agent", ""), _ip(request), _en_pc(request))
     resp = JSONResponse(auth.publico(u))
     _poner_cookie(request, resp, token)
     return resp
@@ -323,7 +329,9 @@ def admin_ajustes(request: Request, body: dict = Body(...)):
 
 
 @app.get("/api/auth/yo")
-def auth_yo(request: Request):
+def auth_yo(request: Request, response: Response):
+    if _en_pc(request):                       # al abrir el panel, la cookie vuelve a empezar su plazo
+        _poner_cookie(request, response, request.cookies[auth.COOKIE])
     g = usuario.gmail_address()
     buzon = g.replace("@gmail.com", "+practicas@gmail.com") if g.lower().endswith("@gmail.com") else None
     ciudad = (profile.load_profile().get("personal") or {}).get("ciudad") or ""

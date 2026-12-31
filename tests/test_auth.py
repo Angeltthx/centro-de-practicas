@@ -9,7 +9,7 @@ from sqlmodel import Session, create_engine, select
 
 os.environ.setdefault("CP_NO_SCHEDULER", "1")
 
-from app import auth  # noqa: E402
+from app import auth, main  # noqa: E402
 from app.main import app  # noqa: E402
 
 CLAVE = "una-clave-larga-1"
@@ -140,3 +140,47 @@ def test_cambiar_clave_cierra_sesiones(client):
     assert otro.post("/api/auth/entrar", json={"correo": "ana@ejemplo.com", "clave": CLAVE}).status_code == 401
     assert otro.post("/api/auth/entrar",
                      json={"correo": "ana@ejemplo.com", "clave": "otra-clave-larga-2"}).status_code == 200
+
+
+def _envejecer(central, **atras):
+    with Session(central) as s:
+        ses = s.exec(select(auth.Sesion)).one()
+        ses.ultimo_uso -= timedelta(**atras)
+        ses.vence -= timedelta(**atras)
+        s.add(ses)
+        s.commit()
+
+
+def test_en_este_pc_la_sesion_dura_hasta_cerrarla(central, monkeypatch):
+    monkeypatch.setattr(main, "_ip", lambda r: "127.0.0.1")
+    pc = TestClient(app, base_url="http://127.0.0.1:8765")
+    r = registrar(pc)
+    assert f"max-age={400 * 86400}" in r.headers["set-cookie"].lower()
+    _envejecer(central, days=200)
+    r = pc.get("/api/auth/yo")
+    assert r.status_code == 200 and "max-age=34560000" in r.headers["set-cookie"].lower()
+    _envejecer(central, days=200)
+    assert pc.get("/api/auth/yo").status_code == 200 and auth.sesiones_activas(1) == 1
+    token = pc.cookies.get(auth.COOKIE)
+    pc.post("/api/auth/salir")
+    assert auth.validar(token, en_pc=True) is None              # cerrar sesión sí la termina
+
+
+def test_sesion_que_ya_estaba_abierta_en_el_pc_queda_fija(central, monkeypatch):
+    monkeypatch.setattr(main, "_ip", lambda r: "127.0.0.1")
+    pc = TestClient(app, base_url="http://127.0.0.1:8765")
+    registrar(pc)
+    with Session(central) as s:
+        ses = s.exec(select(auth.Sesion)).one()
+        ses.vence = auth.now() + auth.DURACION
+        s.add(ses)
+        s.commit()
+    assert pc.get("/api/auth/yo").status_code == 200
+    _envejecer(central, days=60)
+    assert pc.get("/api/auth/yo").status_code == 200
+
+
+def test_fuera_del_pc_sigue_venciendo(client, central):
+    registrar(client)
+    _envejecer(central, days=8)
+    assert client.get("/api/auth/yo").status_code == 401
