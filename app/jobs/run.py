@@ -242,4 +242,10 @@ def search(session: Session, verify_rues: bool = True, avance=None) -> dict:
             stats["rues_verificadas"] = verify_companies(session)
         except Exception as e:  # noqa: BLE001
             report["rues"] = f"error: {e}"
+    try:                                                         # sugerencias de empresas en la sección LinkedIn
+        from app import personas
+        personas.guardar_empresas(session, postings)
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("Empresas para seguir")
     return {"fuentes": report, **stats}

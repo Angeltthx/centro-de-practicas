@@ -26,6 +26,8 @@ class JobPosting:
     posted_at: datetime | None = None
     closes_at: datetime | None = None
     ats_type: str | None = None
+    empresa_url: str | None = None      # página de la empresa y su logo, si la fuente los trae
+    empresa_logo: str | None = None
 
 
 def http() -> httpx.Client:

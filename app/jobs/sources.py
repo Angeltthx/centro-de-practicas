@@ -49,9 +49,11 @@ def parse_linkedin(html_text: str) -> list[JobPosting]:
                 posted = datetime.fromisoformat(date["datetime"])
             except ValueError:
                 pass
+        pagina, logo = card.select_one("a.hidden-nested-link[href]"), card.select_one("img[data-delayed-url]")
         out.append(JobPosting("linkedin", url, _clean(title.get_text()), _clean(comp.get_text() if comp else ""),
                               location=_clean(loc.get_text()) if loc else None, posted_at=posted,
-                              ats_type="linkedin"))
+                              ats_type="linkedin", empresa_url=pagina["href"].split("?")[0] if pagina else None,
+                              empresa_logo=logo["data-delayed-url"] if logo else None))
     return out
 
 

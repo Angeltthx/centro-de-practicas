@@ -10,7 +10,7 @@ JPG = b"\xff\xd8\xff" + b"0" * 5000
 
 @pytest.fixture
 def github(monkeypatch):
-    est = {"pedidas": [], "limite": 999, "enviado": None}
+    est = {"pedidas": [], "limite": 999, "enviado": None, "cerca": []}
     gente = {f"u{i}": {"name": f"Ana{'abcdefgh'[i]} Pérez", "bio": "Security engineer", "avatar_url": "https://avatars.githubusercontent.com/u/1?v=4"} for i in range(8)}
     gente["u2"]["bio"] = None
     redes = {f"u{i}": [{"url": f"https://www.linkedin.com/in/ana-{i}/"}] for i in range(8)}
@@ -18,6 +18,9 @@ def github(monkeypatch):
     redes["u3"] = [{"url": "https://linkedin.com/in/ANA-0"}]                    # el mismo LinkedIn de u0
 
     def pedir(c, ruta, **params):
+        if ruta == "/search/users" and "in:bio" not in params["q"]:
+            est["cerca"].append(params["q"])
+            return {"items": []}
         est["pedidas"].append((ruta, params))
         if len(est["pedidas"]) > est["limite"]:
             raise personas._Limite
@@ -48,6 +51,7 @@ def test_busca_escoge_y_no_repite(session, github):
     ps = {p.github: p for p in session.exec(select(Persona)).all()}
     assert set(ps) == {"u0", "u4", "u5"} and ps["u4"].estado == "quitada" and ps["u4"].nombre == ""     # sin LinkedIn, sin bio y repetido no pasan
     assert ps["u0"].mensaje == "Hola Anaa, trabajas en seguridad? Me interesa" and len(ps["u5"].mensaje) <= 200 and ps["u5"].puntaje == 50
+    assert ps["u0"].grupo == "area"
     assert "Pérez" not in github["enviado"] and "u0" not in github["enviado"]        # a la IA no le va quién es
     antes = github["pedidas"][0][1]
     github["pedidas"].clear()
@@ -87,5 +91,31 @@ def test_con_suficientes_no_busca(session, github):
         session.add(Persona(github=f"x{i}"))
     session.commit()
     personas.preparar(session)
-    assert github["pedidas"] == []
+    assert github["pedidas"] == [] and github["cerca"]                               # el otro grupo sí
     assert set(linkedin.TEMAS) == set(personas.BUSCAR)
+
+
+def test_cerca_busca_su_universidad_primero(session, github, monkeypatch):
+    monkeypatch.setattr(personas.profile, "load_profile", lambda: {"educacion": {"universidad": "Universidad Uno", "carrera": "Ingeniería Civil"}, "personal": {"ciudad": "Bogotá"}})
+    assert personas._consultas_cerca()[:2] == ['"Universidad Uno"', '"Ingenieria Civil" location:"Bogota"']
+    monkeypatch.setattr(personas.profile, "load_profile", lambda: {})
+    assert personas._consultas_cerca() == ['"estudiante" location:"Colombia"', '"student" location:"Colombia"']
+
+
+def test_empresas_con_vacantes_para_el(session, monkeypatch):
+    from app.jobs.base import JobPosting
+    from app.models import Job
+    monkeypatch.setattr(personas, "_bajar_foto", lambda clave, url: True)
+    for i, (emp, estado, puntaje) in enumerate((("Acme", "apta", 60), ("Acme", "por_verificar", 80), ("Otra", "descartada", 90))):
+        session.add(Job(source="linkedin", url=f"https://x.co/{i}", title=f"Cargo {i}", company_name=emp, filter_status=estado, score=puntaje))
+    session.commit()
+    v = [JobPosting("linkedin", "u", "t", emp, empresa_url=url) for emp, url in
+         (("Acme", "https://co.linkedin.com/company/acme"), ("Acme", "https://co.linkedin.com/company/acme"), ("Otra", "https://www.linkedin.com/company/otra"),
+          ("Acme", "https://malo.com/company/acme2"), ("Acme", None))]
+    assert personas.guardar_empresas(session, v) == 1 and personas.guardar_empresas(session, v) == 0
+    d = personas.panel(session)["nuevas"]
+    assert len(d) == 1 and d[0]["por_que"] == "Tiene 2 vacantes para ti" and d[0]["cargo"] == "Cargo 1"
+    assert d[0]["url"] == "https://www.linkedin.com/company/acme/"
+    personas.cambiar(session, d[0]["id"], "quitada")
+    personas.guardar_empresas(session, v)
+    assert personas.panel(session)["nuevas"] == []                                   # la que quitó no vuelve

@@ -55,7 +55,8 @@ def init_db() -> None:
 def _add_missing_columns(eng) -> None:
     """Columnas nuevas en tablas que ya existían (SQLite no las agrega solo)."""
     from sqlalchemy import text
-    nuevas = {"email": {"pinned": "BOOLEAN NOT NULL DEFAULT 0"}, "calendarevent": {"tipo": "VARCHAR"}}
+    nuevas = {"email": {"pinned": "BOOLEAN NOT NULL DEFAULT 0"}, "calendarevent": {"tipo": "VARCHAR"},
+              "persona": {"grupo": "VARCHAR NOT NULL DEFAULT 'area'"}}
     with eng.begin() as c:
         for tabla, cols in nuevas.items():
             tiene = {r[1] for r in c.execute(text(f"PRAGMA table_info({tabla})"))}

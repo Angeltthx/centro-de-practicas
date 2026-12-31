@@ -16,6 +16,7 @@ FX = Path(__file__).parent / "fixtures"
 
 def test_parse_linkedin():
     jobs = sources.parse_linkedin((FX / "linkedin_search.html").read_text(encoding="utf-8", errors="ignore"))
+    assert jobs[0].empresa_url.startswith("https://") and "/company/" in jobs[0].empresa_url and "media.licdn.com" in jobs[0].empresa_logo
     assert len(jobs) >= 5
     assert all(j.url.startswith("https://www.linkedin.com/jobs/view/") and j.title and j.company_name for j in jobs)
 
