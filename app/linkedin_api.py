@@ -23,6 +23,7 @@ AUTORIZAR = "https://www.linkedin.com/oauth/v2/authorization"
 CANJEAR = "https://www.linkedin.com/oauth/v2/accessToken"
 QUIEN = "https://api.linkedin.com/v2/userinfo"
 PUBLICAR = "https://api.linkedin.com/v2/ugcPosts"
+SUBIR = "https://api.linkedin.com/v2/assets?action=registerUpload"
 PERMISOS = "openid profile w_member_social"
 RUTA = "/api/linkedin/autorizado"
 
@@ -115,13 +116,42 @@ def terminar(code: str, regreso: str) -> str:
     return yo.get("name") or ""
 
 
+def _subir_imagen(b: bytes) -> str:
+    """Sube la foto a LinkedIn sin publicar nada todavía. Si algo falla aquí, es seguro que no salió ninguna publicación."""
+    cab = {"Authorization": f"Bearer {vault.get_secret('linkedin_token')}"}
+    try:
+        r = httpx.post(SUBIR, timeout=40, headers={**cab, "X-Restli-Protocol-Version": "2.0.0"}, json={"registerUploadRequest": {
+            "recipes": ["urn:li:digitalmediaRecipe:feedshare-image"], "owner": _permiso()["autor"],
+            "serviceRelationships": [{"relationshipType": "OWNER", "identifier": "urn:li:userGeneratedContent"}]}})
+        if r.status_code in (200, 201):
+            v = r.json()["value"]
+            url = v["uploadMechanism"]["com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest"]["uploadUrl"]
+            u = urllib.parse.urlsplit(url)
+            if u.scheme != "https" or not (u.hostname or "").endswith(".linkedin.com"):      # el permiso solo se le manda a LinkedIn
+                raise NoSalio("LinkedIn no recibió la imagen")
+            r = httpx.put(url, content=b, headers=cab, timeout=90)
+            if r.status_code in (200, 201):
+                return v["asset"]
+    except (httpx.HTTPError, KeyError, ValueError) as e:
+        log.warning("LinkedIn, imagen: %s", e.__class__.__name__)
+        raise NoSalio("LinkedIn no recibió la imagen", luego=True)
+    log.warning("LinkedIn, imagen: %s %s", r.status_code, r.text[:300])
+    if r.status_code == 401:
+        raise NoSalio("El permiso para publicar venció: renuévalo", reconectar=True)
+    raise NoSalio("LinkedIn no recibió la imagen", luego=r.status_code == 429 or r.status_code >= 500)
+
+
 def publicar(texto: str, articulo: dict | None = None) -> str:
     """Publica en su perfil, visible para todos. Devuelve el identificador que da LinkedIn.
-    articulo (url, titulo, resumen): sale como tarjeta debajo del texto; la imagen la toma LinkedIn de la página."""
+    articulo (url, titulo, resumen, imagen): con imagen sale como foto grande y el enlace, si lleva, va al final del texto, porque LinkedIn
+    achica la vista previa de los enlaces. Sin imagen sale como tarjeta."""
     if not estado()["ok"]:
         raise NoSalio("Falta el permiso de LinkedIn para publicar", reconectar=True)
     contenido = {"shareCommentary": {"text": texto}, "shareMediaCategory": "NONE"}
-    if articulo:
+    if articulo and articulo.get("imagen"):
+        contenido = {"shareCommentary": {"text": f"{texto}\n\n{articulo['url']}" if articulo["url"] else texto}, "shareMediaCategory": "IMAGE", "media": [{
+            "status": "READY", "media": _subir_imagen(articulo["imagen"]), "title": {"text": articulo["titulo"][:200]}}]}
+    elif articulo:
         contenido |= {"shareMediaCategory": "ARTICLE", "media": [{
             "status": "READY", "originalUrl": articulo["url"], "title": {"text": articulo["titulo"][:200]},
             **({"description": {"text": articulo["resumen"][:200]}} if articulo.get("resumen") else {})}]}

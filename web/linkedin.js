@@ -37,17 +37,19 @@ async function liTodo(idioma, b) {
   await liTry(() => api("/linkedin/idioma", { method: "PUT", body: { idioma } }), idioma === "en" ? "Todo quedó en inglés" : "Todo quedó en español");
   cargar("linkedin");
 }
-async function liArticulo(id, articulo, b) {
-  b.disabled = true;
-  const r = await liPut(id, { articulo });
+async function liAdorna(id, cambio, b) {
+  b.disabled = true; b.innerHTML = `<span class="spin" aria-hidden="true"></span>Un momento…`;
+  const r = await liPut(id, cambio);
   if (r?.id) Object.assign(LI.pendientes.find((x) => x.id === id), r);
   liPintar();
 }
+const liBotones = (p) => `<p class="li-conimg">${p.idea_id || p.imagen ? `<button class="btn sm" onclick="liAdorna(${p.id}, { imagen: ${!p.imagen} }, this)">${p.imagen ? `${ic("x")}Quitar la imagen` : `${ic("plus")}Agregar la imagen`}</button>` : ""}
+    ${liPuedeCitar(p) ? `<button class="btn sm" onclick="liAdorna(${p.id}, { articulo: ${!p.articulo} }, this)">${p.articulo ? `${ic("x")}Quitar el enlace` : `${ic("plus")}Agregar el enlace`}</button>` : ""}</p>`;
 const liPuedeCitar = (p) => liUrl(p.fuente_url) && !p.fuente_url.startsWith("https://news.google.com");
-// Así se ve en LinkedIn el artículo que cita: imagen, título y sitio
-const liTarjeta = (p) => { const u = liUrl(p.fuente_url); if (!p.articulo || !u) return "";
-  return `<a class="li-art" href="${u}" target="_blank" rel="noopener">${p.imagen ? `<img src="/api/linkedin/publicaciones/${p.id}/imagen" alt="" loading="lazy">` : ""}
-    <span><b>${esc(p.fuente_titulo || p.tema)}</b><small>${esc(new URL(p.fuente_url).hostname.replace(/^www\./, ""))}</small></span></a>`; };
+// Así sale en LinkedIn: el enlace al final del texto y la imagen grande. Con enlace y sin imagen sale como tarjeta
+const liTarjeta = (p) => { const u = p.articulo ? liUrl(p.fuente_url) : "";
+  if (p.imagen) return `${u ? `<p class="li-enl"><a href="${u}" target="_blank" rel="noopener">${esc(p.fuente_url)}</a></p>` : ""}<img class="li-foto" src="/api/linkedin/publicaciones/${p.id}/imagen?v=${p.idioma}${+p.articulo}" alt="Imagen de la publicación" loading="lazy">`;
+  return u ? `<a class="li-art" href="${u}" target="_blank" rel="noopener"><span><b>${esc(p.fuente_titulo || p.tema)}</b><small>${esc(new URL(p.fuente_url).hostname.replace(/^www\./, ""))}</small></span></a>` : ""; };
 function liPost(p) {
   const con = LI.conexion.ok, paso = liPaso(p), e = p.estado;
   const pie = e === "publicando" ? `<div class="li-listo"><span class="spin" aria-hidden="true"></span><b>Publicando en LinkedIn…</b></div>`
@@ -60,7 +62,7 @@ function liPost(p) {
         <button class="btn ghost" onclick="liEstado(${p.id},'descartada')">Descartar</button></div>`;
   return `<article class="li-post"><p class="li-tema">Sobre ${liUrl(p.fuente_url) ? `<a href="${liUrl(p.fuente_url)}" target="_blank" rel="noopener" title="${esc(p.fuente_titulo)}">${esc(p.tema)}</a>` : esc(p.tema)}</p>${e === "borrador" || e === "aprobada" ? liIdioma(p.idioma || "es", `liCambiaIdioma(${p.id}, 'IDI', this)`, "Idioma de esta publicación") : ""}
     <div class="li-txt" ${p.idioma === "en" ? `lang="en"` : ""}>${esc(p.texto)}</div>${liTarjeta(p)}
-    ${(e === "borrador" || e === "aprobada") && liPuedeCitar(p) ? `<p class="li-conimg"><button class="btn sm" onclick="liArticulo(${p.id}, ${!p.articulo}, this)">${p.articulo ? `${ic("x")}Quitar la imagen` : `${ic("plus")}Agregar el artículo con imagen`}</button></p>` : ""}
+    ${e === "borrador" || e === "aprobada" ? liBotones(p) : ""}
     ${p.aviso ? `<div class="li-aviso">${ic("alert", "sm")}<span>${esc(p.aviso)}</span></div>` : ""}
     ${e === "borrador" || e === "aprobada" ? liTurno(p) : ""}
     ${paso && e === "borrador" ? `<div class="li-aviso">${ic("clock", "sm")}<span>Ya pasó su hora. Escoge otra${con ? " o publícala ya" : ""}.</span></div>` : ""}${pie}</article>`;
@@ -101,9 +103,9 @@ function liPintar() {
         <select aria-label="Día, hoy ${n}" onchange="liRutina(${i}, { dia: +this.value })">${LI_SEM.map((x, k) => `<option value="${k}" ${k === r.dia ? "selected" : ""}>${x}</option>`).join("")}</select>
         <input type="time" aria-label="Hora del ${n}" value="${r.hora}" onchange="liRutina(${i}, { hora: this.value })">
         <p>${liIdioma(r.idioma || "es", `liRutina(${i}, { idioma: 'IDI' }, this)`, `Idioma del ${n}`)}
-          <label><input type="checkbox" ${r.articulo ? "checked" : ""} onchange="liRutina(${i}, { articulo: this.checked })">Con artículo e imagen</label></p></div>`; }).join("")}</div>
+          <label><input type="checkbox" ${r.articulo ? "checked" : ""} onchange="liRutina(${i}, { articulo: this.checked })">Con enlace al artículo</label></p></div>`; }).join("")}</div>
       <div class="li-todo"><span>Todo en</span>${liIdioma(d.pendientes.concat(d.rutina).every((x) => (x.idioma || "es") === (d.rutina[0].idioma || "es")) ? d.rutina[0].idioma || "es" : "", "liTodo('IDI', this)", "Todo en el mismo idioma")}</div>
-      <p class="li-ayuda" style="margin:12px 0 0">El idioma y la imagen también cambian en las que ya están escritas para ese día.${d.rutina.some((r) => r.fondo) ? ` La del ${LI_SEM[d.rutina.find((r) => r.fondo).dia].toLowerCase()} es la idea de fondo, para que la gente se quede pensando.` : ""}</p></div></div>
+      <p class="li-ayuda" style="margin:12px 0 0">Todas llevan imagen. El idioma y el enlace también cambian en las que ya están escritas para ese día.${d.rutina.some((r) => r.fondo) ? ` La del ${LI_SEM[d.rutina.find((r) => r.fondo).dia].toLowerCase()} es la idea de fondo, para que la gente se quede pensando.` : ""}</p></div></div>
     <div class="panel"><div class="panel-h"><h2>Más temas que encontré</h2>${d.vigilado ? `<span class="muted meta">${hace(d.vigilado)}</span>` : ""}</div>
       ${d.ideas.length ? d.ideas.map(liIdea).join("") : empty("search", "Nada nuevo por ahora", "Reviso cada mañana a las 7.")}</div></div></div>`;
 }

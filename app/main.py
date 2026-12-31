@@ -503,14 +503,14 @@ def linkedin_idioma(data: dict = Body(...), s: Session = Depends(get_session)):
 
 @app.put("/api/linkedin/publicaciones/{pid}")
 def linkedin_editar(pid: int, data: dict = Body(...), s: Session = Depends(get_session)):
-    """Un cambio a la vez: `texto`, `idioma`, `articulo` (con la tarjeta o sin ella), `cuando` (fecha y hora) o `estado`."""
+    """Un cambio a la vez: `texto`, `idioma`, `articulo` (con su enlace o sin él), `imagen` (con o sin ella), `cuando` (fecha y hora) o `estado`."""
     try:
         if data.get("texto") is not None:
             return linkedin.editar(s, pid, str(data["texto"]))
         if data.get("idioma"):
             return _linkedin_ia(lambda: linkedin.cambiar_idioma(s, pid, str(data["idioma"])))
-        if data.get("articulo") is not None:
-            return linkedin.poner_articulo(s, pid, bool(data["articulo"]))
+        if data.get("articulo") is not None or data.get("imagen") is not None:
+            return linkedin.adornar(s, pid, **{k: bool(data[k]) for k in ("articulo", "imagen") if data.get(k) is not None})
         if data.get("cuando"):
             return linkedin.mover(s, pid, datetime.fromisoformat(str(data["cuando"])))
         return linkedin.cambiar_estado(s, pid, str(data.get("estado") or ""))

@@ -1013,7 +1013,8 @@ input.av-sw:checked::after { transform: translateX(18px); background: var(--gree
 
 /* LinkedIn: tarjeta del artículo citado y opciones de cada día de la rutina */
 .li-art { display: block; margin: 0 0 16px; border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; color: var(--ink); text-decoration: none; background: var(--panel-2); max-width: 560px; }
-.li-art img { display: block; width: 100%; aspect-ratio: 1.91; object-fit: cover; background: var(--bg-2); }
+.li-enl { margin: -4px 0 16px; max-width: 62ch; font-size: 14px; overflow-wrap: anywhere; } .li-enl a { color: var(--accent-2); }
+.li-foto { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 0 16px; border-radius: 10px; background: var(--bg-2); }
 .li-art span { display: grid; gap: 3px; padding: 12px 14px; }
 .li-art b { font-weight: 600; font-size: 14px; line-height: 1.35; } .li-art small { color: var(--ink-2); font-size: 12.5px; }
 .li-art:hover b { text-decoration: underline; }
@@ -1030,3 +1031,4 @@ input.av-sw:checked::after { transform: translateX(18px); background: var(--gree
 .li-conimg { margin: 0 0 16px; }
 .li-todo { display: flex; align-items: center; gap: 10px; padding: 14px 0; margin-top: 4px; border-top: 1px solid var(--line); font-size: 13.5px; font-weight: 600; }
 @media (max-width: 720px) { .li-idi button { height: 36px; padding: 0 14px; } }
+.li-conimg { display: flex; gap: 8px; flex-wrap: wrap; }

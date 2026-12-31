@@ -290,6 +290,12 @@ EN = ("Turns out you can run a remote server with no login at all because the sp
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 5000
 
 
+@pytest.fixture(autouse=True)
+def sin_navegador(monkeypatch):
+    from app import imagen_post
+    monkeypatch.setattr(imagen_post, "crear", lambda textos, semilla: [PNG + t.encode() for t, _ in textos])
+
+
 def test_defectos_en_ingles():
     d = lambda t: linkedin._defectos(t, [], "en")  # noqa: E731
     assert d(EN) == []
@@ -324,16 +330,12 @@ def test_lunes_y_viernes_en_ingles_y_el_viernes_cita(session, ia, api_li, monkey
     session.commit()
     linkedin.preparar(session)
     ps = {p.cuando.weekday(): p for p in todas(session)}
-    assert {d: p.idioma for d, p in ps.items()} == {0: "en", 2: "es", 4: "en", 6: "es"} and sorted(d for d, p in ps.items() if p.articulo) == [2, 4]
-    v = ps[4]
-    assert v.imagen and session.get(Idea, v.idea_id).fuente == "The Decoder"       # la que deja leer y está en inglés
+    assert {d: p.idioma for d, p in ps.items()} == {0: "en", 2: "es", 4: "en", 6: "es"} and all(p.imagen for p in ps.values())
+    v = next(p for p in ps.values() if p.fuente_titulo == "Z")
+    assert v.imagen and v.articulo and session.get(Idea, v.idea_id).fuente == "The Decoder"       # la que deja leer y está en inglés
     assert linkedin.imagen(session, v.id) == (PNG, "image/png")
-    with pytest.raises(LookupError):
-        linkedin.imagen(session, ps[0].id)
     linkedin.publicar_una(session, v.id, ("borrador",))
-    assert api_li["articulo"]["url"] == v.fuente_url
-    linkedin.publicar_una(session, ps[0].id, ("borrador",))
-    assert api_li["articulo"] is None
+    assert api_li["articulo"]["url"] == v.fuente_url and api_li["articulo"]["imagen"] == PNG
 
 
 def test_cambiar_de_idioma_y_volver(session, ia):
@@ -369,18 +371,26 @@ def test_la_rutina_cambia_las_que_ya_estan(session, ia):
         linkedin.todo_en(session, "fr")
 
 
-def test_agregar_la_imagen_a_una_aprobada(session, monkeypatch):
-    i = Idea(url="https://ejemplo.com/a", titulo="T", fuente="Medio")
+def test_imagen_propia_y_enlace_aparte(session, api_li, monkeypatch):
+    i = Idea(url="https://ejemplo.com/a", titulo="Title", titulo_es="Título", fuente="The Decoder")
     session.add(i)
     session.commit()
-    p = Publicacion(cuando=datetime.now() + timedelta(days=1), texto=BUENO, texto_original=BUENO, estado="aprobada", idea_id=i.id)
+    p = Publicacion(cuando=datetime.now() + timedelta(days=1), texto=BUENO, texto_original=BUENO, estado="aprobada", idea_id=i.id, fuente_url=i.url)
     session.add(p)
     session.commit()
+    monkeypatch.setattr(linkedin, "_pagina", lambda i: "")                          # el medio no deja leer su imagen
+    linkedin.adornar(session, p.id, imagen=True)
+    assert p.estado == "aprobada" and not p.articulo and linkedin.imagen(session, p.id)[0] == PNG + "Título".encode()
+    p.idioma = "en"
+    assert linkedin.imagen(session, p.id)[0] == PNG + b"Title"
+    linkedin._ruta_imagen(i.id).write_bytes(PNG)                                     # la del medio solo sale con su enlace
+    assert linkedin.imagen(session, p.id)[0] != PNG and linkedin.adornar(session, p.id, articulo=True).articulo
+    assert linkedin.imagen(session, p.id)[0] == PNG
+    linkedin.adornar(session, p.id, articulo=False)
+    linkedin.publicar_una(session, p.id)
+    assert api_li["articulo"]["url"] == "" and api_li["articulo"]["imagen"] == PNG + b"Title"
     with pytest.raises(ValueError):
-        linkedin.poner_articulo(session, p.id, True)
-    monkeypatch.setattr(linkedin, "_bajar_imagen", lambda i: True)
-    assert linkedin.poner_articulo(session, p.id, True).imagen and p.estado == "aprobada"
-    assert not linkedin.poner_articulo(session, p.id, False).articulo
+        linkedin.adornar(session, p.id, imagen=False)                               # ya salió
 
 
 def test_cambiar_solo_el_idioma_no_mueve_nada(session, ia):
@@ -398,3 +408,38 @@ def test_la_tarjeta_que_recibe_linkedin(monkeypatch):
     linkedin_api.publicar("Hi", {"url": "https://a.co/1", "titulo": "T" * 300, "resumen": ""})
     c = pedidos[-1][1]["json"]["specificContent"]["com.linkedin.ugc.ShareContent"]
     assert c["shareMediaCategory"] == "ARTICLE" and c["media"] == [{"status": "READY", "originalUrl": "https://a.co/1", "title": {"text": "T" * 200}}]
+
+
+def test_la_imagen_sale_grande_y_con_el_enlace(monkeypatch):
+    conectar(monkeypatch)
+    st = linkedin_api.empezar("http://localhost:8765" + linkedin_api.RUTA, "abcd12345678", "secreto-largo").split("state=")[1].split("&")[0]
+    linkedin_api.terminar("codigo", linkedin_api.dueno_de(st)[1])
+    pedidos, destino, sube = [], ["https://api.linkedin.com/mediaUpload/x"], [201]
+
+    class R:
+        def __init__(self, codigo, d=None):
+            self.status_code, self._d, self.headers, self.text = codigo, d or {}, {"x-restli-id": "urn:li:share:9"}, ""
+
+        def json(self):
+            return self._d
+
+    def post(url, **k):
+        pedidos.append((url, k))
+        return R(200, {"value": {"asset": "urn:li:digitalmediaAsset:1", "uploadMechanism": {
+            "com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest": {"uploadUrl": destino[0]}}}}) if url == linkedin_api.SUBIR else R(201)
+
+    def put(url, **k):
+        pedidos.append((url, k))
+        return R(sube[0])
+    monkeypatch.setattr(linkedin_api.httpx, "post", post)
+    monkeypatch.setattr(linkedin_api.httpx, "put", put)
+    art = {"url": "https://ejemplo.com/a", "titulo": "T", "resumen": "", "imagen": PNG}
+    assert linkedin_api.publicar("Hola", art) == "urn:li:share:9" and pedidos[1][1]["content"] == PNG
+    c = pedidos[-1][1]["json"]["specificContent"]["com.linkedin.ugc.ShareContent"]
+    assert c["shareMediaCategory"] == "IMAGE" and c["media"][0]["media"] == "urn:li:digitalmediaAsset:1"
+    assert c["shareCommentary"]["text"] == "Hola\n\nhttps://ejemplo.com/a"
+    for destino[0], sube[0] in (("https://api.linkedin.com/mediaUpload/x", 500), ("https://otra.com/x", 201)):
+        pedidos.clear()
+        with pytest.raises(linkedin_api.NoSalio):
+            linkedin_api.publicar("Hola", art)
+        assert linkedin_api.PUBLICAR not in [u for u, _ in pedidos] and "https://otra.com/x" not in [u for u, _ in pedidos]

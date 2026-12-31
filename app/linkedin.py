@@ -47,7 +47,7 @@ class Publicacion(SQLModel, table=True):
     idea_id: Optional[int] = None
     fondo: bool = False                        # la idea de fondo de la semana (ver FONDO)
     idioma: str = "es"                         # es | en
-    articulo: bool = False                     # sale con la tarjeta del artículo (fuente_url)
+    articulo: bool = False                     # cita el artículo y lleva su enlace (fuente_url)
     imagen: bool = False                       # el artículo trae imagen (guardada en linkedin_img/<idea>)
     otro: Optional[str] = None                 # la misma en el otro idioma (json), lista para cambiar de una
     urn: Optional[str] = None                  # el identificador que devolvió LinkedIn: prueba de que salió
@@ -71,9 +71,9 @@ class Idea(SQLModel, table=True):
 # aprobada: sale sola a su hora. publicando: se está mandando. revisar: se cortó a la mitad y no se sabe si salió
 ESTADOS = {"borrador", "aprobada", "publicando", "revisar", "publicada", "descartada"}
 VIVAS = ("borrador", "aprobada", "publicando", "revisar")
-RUTINA = [{"dia": 0, "hora": "09:00", "idioma": "en"}, {"dia": 2, "hora": "09:00", "articulo": True},
+RUTINA = [{"dia": 0, "hora": "09:00", "idioma": "en", "articulo": True}, {"dia": 2, "hora": "09:00", "articulo": True},
           {"dia": 4, "hora": "09:00", "idioma": "en", "articulo": True},
-          {"dia": 6, "hora": "09:00", "fondo": True}]      # 0 = lunes. fondo: la idea de fondo de la semana
+          {"dia": 6, "hora": "09:00", "fondo": True, "articulo": True}]      # 0 = lunes. fondo: la idea de fondo de la semana
 EN_ESPANOL = {"MuySeguridad", "Hipertextual", "Xataka", "Genbeta"}      # para citar en inglés van primero las demás
 UA = {"User-Agent": "Mozilla/5.0"}
 
@@ -402,11 +402,35 @@ def _bajar_imagen(idea: Idea) -> bool:
     except httpx.HTTPError as e:
         log.info("LinkedIn, imagen de %s: %s", idea.url, e)
         return False
-    if len(crudo) < 3000 or not tipo_foto(crudo):
+    if len(crudo) < 3000 or tipo_foto(crudo) not in ("image/jpeg", "image/png"):          # los formatos que recibe LinkedIn
         return False
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_bytes(crudo)
     return True
+
+
+def _hacer_imagenes(idea: Idea) -> bool:
+    """La imagen propia del programa, en español y en inglés de una vez para que cambiar de idioma sea inmediato."""
+    from app import imagen_post
+    rutas = [usuario.ruta("linkedin_img", f"{int(idea.id)}-{k}") for k in ("es", "en")]
+    if all(f.exists() for f in rutas):
+        return True
+    try:
+        hechas = imagen_post.crear([(idea.titulo_es or idea.titulo, f"Fuente: {idea.fuente}" if idea.fuente else ""),
+                                    (idea.titulo, f"Source: {idea.fuente}" if idea.fuente else "")], idea.id)
+    except Exception:  # noqa: BLE001  (sin imagen la publicación igual sirve: se le avisa)
+        log.exception("LinkedIn, imagen propia de la idea %s", idea.id)
+        return False
+    for f, b in zip(rutas, hechas):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b)
+    return True
+
+
+def _con_imagen(idea: Idea, articulo: bool) -> bool:
+    """La del artículo solo si la publicación lo cita con su enlace. Si no, o si el medio no la deja leer, una propia."""
+    propia = _hacer_imagenes(idea)
+    return (articulo and _bajar_imagen(idea)) or propia
 
 
 def imagen(s: Session, pid: int) -> tuple[bytes, str]:
@@ -414,8 +438,11 @@ def imagen(s: Session, pid: int) -> tuple[bytes, str]:
     x = s.get(Publicacion, pid)
     if not x or not x.imagen or not x.idea_id:
         raise LookupError
+    f = _ruta_imagen(x.idea_id)
+    if not (x.articulo and f.exists()):
+        f = usuario.ruta("linkedin_img", f"{int(x.idea_id)}-{'en' if x.idioma == 'en' else 'es'}")
     try:
-        b = _ruta_imagen(x.idea_id).read_bytes()
+        b = f.read_bytes()
     except OSError:
         raise LookupError
     return b, tipo_foto(b) or "application/octet-stream"
@@ -506,9 +533,9 @@ El json trae el texto en inglés."""
 
 CITA = """
 
-ESTA PUBLICACIÓN CITA EL ARTÍCULO, que sale debajo como tarjeta con su imagen y su título.
+ESTA PUBLICACIÓN CITA EL ARTÍCULO, que sale con una imagen y el enlace al final.
 - Nombra de quién es de forma natural (el medio, la empresa o quien hizo la investigación) y un dato concreto que trae
-- No repitas el título, ya se ve en la tarjeta. No pongas enlaces ni digas «link abajo» ni «les dejo el artículo»
+- No repitas el título, ya se ve en la imagen. No pongas enlaces ni digas «link abajo» ni «les dejo el artículo»
 - La mitad del texto es lo que él piensa: por qué vale la pena leerlo o en qué no está de acuerdo"""
 
 TRADUCE = """
@@ -714,18 +741,26 @@ def cambiar_idioma(s: Session, pid: int, idioma: str) -> Publicacion:
     return x
 
 
-def poner_articulo(s: Session, pid: int, si: bool) -> Publicacion:
-    """Le agrega o le quita la tarjeta del artículo. El texto no cambia, así que la aprobación se conserva."""
+def adornar(s: Session, pid: int, *, articulo: bool | None = None, imagen: bool | None = None) -> Publicacion:
+    """Le agrega o le quita el enlace del artículo o la imagen. El texto no cambia, así que la aprobación se conserva."""
     x = s.get(Publicacion, pid)
     if not x:
         raise LookupError
     if x.estado not in ("borrador", "aprobada"):
         raise ValueError("Esa publicación ya no se puede cambiar")
-    if si:
-        idea = s.get(Idea, x.idea_id) if x.idea_id else None
-        if not idea or not _bajar_imagen(idea):
-            raise ValueError("Ese medio no deja leer la imagen de su artículo")
-    x.articulo = x.imagen = si
+    idea = s.get(Idea, x.idea_id) if x.idea_id else None
+    if (articulo or imagen) and not idea:
+        raise ValueError("Esta publicación no tiene un artículo guardado")
+    if articulo and not _citable(idea):
+        raise ValueError("Ese tema no trae el enlace directo del artículo")
+    cita = x.articulo if articulo is None else articulo
+    lleva = x.imagen if imagen is None else imagen
+    if lleva and not _con_imagen(idea, cita):
+        raise ValueError("No pude hacer la imagen, intenta de nuevo")
+    s.refresh(x)
+    if x.estado not in ("borrador", "aprobada"):
+        raise ValueError("Esa publicación ya salió")
+    x.articulo, x.imagen = cita, lleva
     s.add(x)
     s.commit()
     s.refresh(x)
@@ -737,7 +772,7 @@ def _aplicar(s: Session, dias: dict[int, dict]) -> None:
     for x in _pendientes(s, "borrador", "aprobada"):
         for campo, valor in dias.get(x.cuando.weekday(), {}).items():
             try:
-                cambiar_idioma(s, x.id, valor) if campo == "idioma" else poner_articulo(s, x.id, valor)
+                cambiar_idioma(s, x.id, valor) if campo == "idioma" else adornar(s, x.id, articulo=valor)
             except Exception as e:  # noqa: BLE001  (una que no se pueda no frena a las demás)
                 s.rollback()
                 log.info("LinkedIn, cambiar %s de %s: %s", campo, x.id, e)
@@ -882,10 +917,10 @@ def _turno(cuando: datetime) -> dict:
 def _crear(s: Session, idea: Idea, cuando: datetime) -> Publicacion:
     t = _turno(cuando)
     t["articulo"] = t["articulo"] and _citable(idea)
-    con_imagen = t["articulo"] and _bajar_imagen(idea)
+    con_imagen = _con_imagen(idea, t["articulo"])
     r = _escribir(s, idea, **t)
-    if t["articulo"] and not con_imagen:
-        r["aviso"] = " ".join(x for x in (r["aviso"], "Este artículo no trae imagen, va a salir solo con el enlace.") if x)
+    if not con_imagen:
+        r["aviso"] = " ".join(x for x in (r["aviso"], "No pude hacerle la imagen. Dale Agregar la imagen para intentar de nuevo.") if x)
     p = Publicacion(cuando=cuando, **t, imagen=con_imagen, tema=idea.titulo_es, texto_original=r["texto"], por_que=idea.por_que, fuente_titulo=idea.titulo,
                     fuente_url=idea.url, idea_id=idea.id, **r)
     idea.estado = "usada"
@@ -1029,8 +1064,15 @@ def publicar_una(s: Session, pid: int, de: tuple[str, ...] = ("aprobada",)) -> P
     s.refresh(x)
     try:
         idea = s.get(Idea, x.idea_id) if x.articulo and x.idea_id else None
-        x.urn = linkedin_api.publicar(x.texto, {"url": x.fuente_url, "titulo": x.fuente_titulo or x.tema, "resumen": idea.resumen if idea else ""}
-                                      if x.articulo and x.fuente_url else None)
+        art = None
+        if x.imagen or (x.articulo and x.fuente_url):
+            art = {"url": x.fuente_url if x.articulo else "", "titulo": x.fuente_titulo or x.tema, "resumen": idea.resumen if idea else "", "imagen": None}
+            if x.imagen:
+                try:
+                    art["imagen"] = imagen(s, pid)[0]
+                except LookupError:
+                    raise linkedin_api.NoSalio("No encontré la imagen, vuelve a agregarla")
+        x.urn = linkedin_api.publicar(x.texto, art)
         x.estado, x.publicada_at, x.aviso = "publicada", datetime.now(), None
         x.cuando = min(x.cuando, x.publicada_at)         # si salió antes de tiempo, su día queda libre
     except linkedin_api.NoSalio as e:
