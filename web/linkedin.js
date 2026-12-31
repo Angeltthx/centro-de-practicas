@@ -1,4 +1,5 @@
 // ---------- Sección LinkedIn: una publicación a la vez y los temas que el programa encontró en internet ----------
+const LI_NUM = { 3: "tres", 4: "cuatro" };
 const liMay = (t) => t[0].toUpperCase() + t.slice(1);
 const liUrl = (u) => (String(u || "").startsWith("https://") ? esc(u) : "");
 const LI_SEM = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
@@ -45,7 +46,7 @@ async function cargarLinkedin() {
   if (!d.pendientes.some((p) => p.id === liSel)) liSel = (d.pendientes.find((p) => p.estado === "borrador") || d.pendientes[0])?.id ?? null;
   liPintar();
   clearTimeout(_liT);
-  if (d.preparando || d.personas.buscando) _liT = setTimeout(function otra() {
+  if (d.preparando || d.personas.buscando || d.personas.nuevas.some((p) => p.estado === "siguiendo")) _liT = setTimeout(function otra() {
     if (_tab !== "linkedin") return;
     if ($("#modal").open) _liT = setTimeout(otra, 4000); else cargar("linkedin");
   }, 4000);
@@ -57,12 +58,12 @@ function liPintar() {
   const buscar = (cls) => (d.preparando ? `<button class="btn" disabled><span class="spin" aria-hidden="true"></span>Buscando y escribiendo…</button>`
     : `<button class="btn ${cls}" ${d.ia ? "" : "disabled"} onclick="liPreparar(this)">${ic("search")}Buscar temas ahora</button>`);
   $("#linkedin").innerHTML = `<div class="page-head"><div><h1>LinkedIn</h1>
-      <div class="sub">Te escribo tres publicaciones por semana. Las que apruebes salen solas a su hora.</div></div>
+      <div class="sub">Te escribo ${LI_NUM[d.rutina.length]} publicaciones por semana. Las que apruebes salen solas a su hora.</div></div>
     <div class="actions">${p || d.ideas.length ? buscar("") : ""}<button class="btn ghost" onclick="liAjustes()">${ic("gear")}Ajustes</button></div></div>${aviso}${liAvisoCon(d)}
     <div class="grid g-main"><div class="stack">
       <div class="panel">${p ? `<div class="li-dias" role="group" aria-label="Tus próximas publicaciones">${d.pendientes.map((x, i) => `<button aria-pressed="${x.id === liSel}" onclick="liVer(${x.id})">Post ${i + 1}<small>${liMay(DIAS_C[d_(x).getDay()])} ${d_(x).getDate()} ${MESES[d_(x).getMonth()]}, ${hora(x.cuando)}</small>${x.estado === "aprobada" ? `${ic("check")}<span class="sr">aprobada</span>` : ""}</button>`).join("")}</div>${liPost(p)}`
         : `${empty("megafono", d.preparando ? "Estoy leyendo noticias de tu área" : "No hay publicaciones listas",
-            d.preparando ? "Escojo lo más interesante y te lo escribo. Tardo cerca de un minuto." : "Busco qué está pasando en tu área y te dejo tres borradores para leer.")}<div class="li-cta">${d.ideas.length ? "" : buscar("primary")}</div>`}</div>
+            d.preparando ? "Escojo lo más interesante y te lo escribo. Tardo cerca de un minuto." : "Busco qué está pasando en tu área y te dejo los borradores de la semana para leer.")}<div class="li-cta">${d.ideas.length ? "" : buscar("primary")}</div>`}</div>
       ${liGente(d)}
       ${d.publicadas.length ? `<div class="panel"><div class="panel-h"><h2>Ya publicadas <span class="count">${d.publicadas.length}</span></h2></div>
         <div class="list">${d.publicadas.map((x) => `<details class="li-hecha"><summary><b>${esc(x.tema)}</b><span class="muted">${fmtDate(x.publicada_at)}</span></summary><div class="li-txt">${esc(x.texto)}</div>${/^urn:li:[\w:]+$/.test(x.urn || "") ? `<a href="https://www.linkedin.com/feed/update/${x.urn}/" target="_blank" rel="noopener">Verla en LinkedIn</a>` : ""}</details>`).join("")}</div></div>` : ""}
@@ -70,23 +71,25 @@ function liPintar() {
     <div class="stack"><div class="panel"><div class="panel-h"><h2>Mi rutina</h2></div><div class="panel-b"><div class="li-rutina">${d.rutina.map((r, i) => `<div><span>Post ${i + 1}</span>
         <select aria-label="Día del Post ${i + 1}" onchange="liRutina(${i}, { dia: +this.value })">${LI_SEM.map((n, k) => `<option value="${k}" ${k === r.dia ? "selected" : ""}>${n}</option>`).join("")}</select>
         <input type="time" aria-label="Hora del Post ${i + 1}" value="${r.hora}" onchange="liRutina(${i}, { hora: this.value })"></div>`).join("")}</div>
-      <p class="li-ayuda" style="margin:12px 0 0">Todas las semanas. Para mover una sola, cámbiale el día en la publicación.</p></div></div>
+      <p class="li-ayuda" style="margin:12px 0 0">Todas las semanas. Para mover una sola, cámbiale el día en la publicación.${d.rutina.some((r) => r.fondo) ? ` La del ${LI_SEM[d.rutina.find((r) => r.fondo).dia].toLowerCase()} es la idea de fondo, para que la gente se quede pensando.` : ""}</p></div></div>
     <div class="panel"><div class="panel-h"><h2>Más temas que encontré</h2>${d.vigilado ? `<span class="muted meta">${hace(d.vigilado)}</span>` : ""}</div>
       ${d.ideas.length ? d.ideas.map(liIdea).join("") : empty("search", "Nada nuevo por ahora", "Reviso cada mañana a las 7.")}</div></div></div>`;
 }
 
 // ---------- A quién seguir: gente de su área, gente cercana y empresas, en tarjetas como las sugerencias de Instagram ----------
 const LI_GRUPOS = {
-  area: { titulo: "Gente de tu área", boton: "Conectar", ya: "Ya conectaste", vacio: "Aquí te muestro gente de tus temas y personas que contratan." },
-  cerca: { titulo: "Cerca de ti", boton: "Conectar", ya: "Ya conectaste", vacio: "Aquí te muestro gente de tu universidad, tu carrera y tu ciudad." },
-  empresa: { titulo: "Empresas", boton: "Seguir", ya: "Ya sigues", vacio: "Salen de las vacantes de LinkedIn que encuentro para ti. Aparecen con la próxima búsqueda de vacantes." },
+  area: { titulo: "Gente de tu área", vacio: "Aquí te muestro gente de tus temas y personas que contratan." },
+  cerca: { titulo: "Cerca de ti", vacio: "Aquí te muestro gente de tu universidad, tu carrera y tu ciudad." },
+  empresa: { titulo: "Empresas", vacio: "Salen de las vacantes de LinkedIn que encuentro para ti. Aparecen con la próxima búsqueda de vacantes." },
 };
 const liCara = (p) => (p.foto ? `<img src="/api/linkedin/personas/${p.id}/foto" alt="" width="84" height="84" loading="lazy">`
   : `<span class="li-cara" aria-hidden="true">${esc(p.nombre.split(/\s+/).slice(0, 2).map((x) => [...x][0]).join("").toUpperCase())}</span>`);
 const liPersona = (p) => `<li class="li-per ${p.grupo === "empresa" ? "li-emp" : ""}"><button class="li-x" aria-label="Quitar a ${esc(p.nombre)}" title="Quitar" onclick="liPerQuitar(${p.id})">${ic("x")}</button>
     ${liCara(p)}<b title="${esc(p.nombre)}">${esc(p.nombre)}</b>${p.grupo === "empresa" ? `<span class="li-cargo">${esc(p.por_que)}</span><p>${esc(p.cargo)}</p>` : `<span class="li-cargo">${esc(p.cargo)}</span><p>${esc(p.por_que)}</p>`}
-    <a class="btn primary" href="${liUrl(p.url)}" target="_blank" rel="noopener" onclick="liPerConectar(${p.id})">${LI_GRUPOS[p.grupo].boton}</a>
-    ${p.mensaje ? `<button class="enlace" onclick="liPerNota(${p.id})">Copiar mensaje</button>` : ""}</li>`;
+    ${p.aviso ? `<p class="li-falla">${esc(p.aviso)}. <a href="${liUrl(p.url)}" target="_blank" rel="noopener">Ver su página</a></p>` : ""}
+    ${p.estado === "siguiendo" ? `<button class="btn" disabled><span class="spin" aria-hidden="true"></span>Siguiendo…</button>`
+      : `<button class="btn primary" onclick="liPerSeguir(${p.id})">Seguir</button>`}
+    ${p.grupo === "empresa" ? "" : `<a class="enlace" href="${liUrl(p.url)}" target="_blank" rel="noopener" onclick="liPerInvitar(${p.id})">Invitar a conectar</a>`}</li>`;
 const liGente = (d) => Object.keys(LI_GRUPOS).map((k) => liGrupo(d, k)).join("");
 function liGrupo(d, k) {
   const g = d.personas, t = LI_GRUPOS[k], emp = k === "empresa";
@@ -94,7 +97,7 @@ function liGrupo(d, k) {
   const buscar = emp ? "" : g.buscando ? `<button class="btn sm" disabled><span class="spin" aria-hidden="true"></span>Buscando…</button>`
     : n < 12 ? `<button class="btn sm" ${d.ia ? "" : "disabled"} onclick="liPerBuscar(this)">${ic("search")}Buscar más</button>` : "";
   const nota = (x) => `<p class="li-ayuda li-sin">${x}</p>`;
-  return `<div class="panel li-gente" id="li-g-${k}"><div class="panel-h"><h2>${t.titulo}${n ? ` <span class="count">${n}</span>` : ""}</h2><div class="acts">${ya.length ? `<button class="btn sm ghost" onclick="liPerEnviadas('${k}')">${t.ya} (${ya.length})</button>` : ""}${buscar}</div></div>
+  return `<div class="panel li-gente" id="li-g-${k}"><div class="panel-h"><h2>${t.titulo}${n ? ` <span class="count">${n}</span>` : ""}</h2><div class="acts">${ya.length ? `<button class="btn sm ghost" onclick="liPerEnviadas('${k}')">Ya sigues (${ya.length})</button>` : ""}${buscar}</div></div>
     ${n ? `<ul class="li-fila" tabindex="0" aria-label="${t.titulo}">${nuevas.map(liPersona).join("")}</ul>`
       : nota(emp ? t.vacio : g.buscando ? "Estoy buscando. Tardo cerca de un minuto." : g.error ? `La última búsqueda falló. ${esc(g.error).slice(0, 140)}` : g.buscado ? "No hay más por ahora. Busco de nuevo cada mañana." : t.vacio)}
     ${!emp && g.espera && n < 12 && !g.buscando ? nota("Ya usé las búsquedas gratis de esta hora. Prueba Buscar más en un rato, o espera a mañana que busco solo.") : ""}
@@ -114,27 +117,42 @@ async function liPerSacar(id, estado) {
   const f = $(`${caja} .li-fila`); if (f) { f.scrollLeft = x; f.focus({ preventScroll: true }); }
   return p;
 }
-async function liPerConectar(id) {
-  const p = await liPerSacar(id, "enviada"); if (!p) return;
-  const t = LI_GRUPOS[p.grupo];
-  toast(`Dale ${t.boton} en su página. Si no alcanzaste, devuélvela en ${t.ya}`);
+// Seguir lo hace el programa con la sesión del usuario: aquí no se abre nada
+async function liPerSeguir(id) {
+  if (!(await liPerPut(id, "siguiendo"))) return;
+  const p = LI.personas.nuevas.find((q) => q.id === id), k = p.grupo, caja = `#li-g-${k}`, x = $(`${caja} .li-fila`)?.scrollLeft || 0;
+  Object.assign(p, { estado: "siguiendo", aviso: null });
+  $(caja).outerHTML = liGrupo(LI, k); $(`${caja} .li-fila`).scrollLeft = x;
+  clearTimeout(_liT);
+  _liT = setTimeout(async function mira() {
+    if (_tab !== "linkedin") return;
+    const d = await api("/linkedin").catch(() => null), q = d?.personas.nuevas.find((y) => y.id === id);
+    if (!d || q?.estado === "siguiendo") return void (_liT = setTimeout(mira, 3000));
+    toast(q ? `No pude seguir a ${p.nombre}. ${q.aviso || ""}` : `Ya sigues a ${p.nombre}`);
+    LI.personas = d.personas;
+    for (const g of Object.keys(LI_GRUPOS)) {          // pudo darle a varios, de distintos grupos
+      const c = `#li-g-${g}`, f = $(`${c} .li-fila`)?.scrollLeft || 0;
+      if ($(c)) $(c).outerHTML = liGrupo(LI, g);
+      if ($(`${c} .li-fila`)) $(`${c} .li-fila`).scrollLeft = f;
+    }
+    if (LI.personas.nuevas.some((y) => y.estado === "siguiendo")) liEsperar();
+  }, 3000);
 }
+const liEsperar = () => { clearTimeout(_liT); _liT = setTimeout(() => { if (_tab === "linkedin") cargar("linkedin"); }, 4000); };
 const liPerQuitar = (id) => liPerSacar(id, "quitada");
-async function liPerNota(id) {
+// La invitación la manda él en LinkedIn: aquí se abre su perfil con el mensaje ya copiado
+function liPerInvitar(id) {
   const p = LI.personas.nuevas.find((x) => x.id === id);
-  try { await navigator.clipboard.writeText(p.mensaje); toast(`Copiado. ${p.mensaje}`); }
-  catch { modal(`<h3>Mensaje para ${esc(p.nombre)}</h3><p>${esc(p.mensaje)}</p>`); }
+  if (p?.mensaje) navigator.clipboard?.writeText(p.mensaje).then(() => toast("Copié un mensaje para la invitación, pégalo si quieres mandar nota"), () => {});
 }
 async function liPerBuscar(b) {
   b.disabled = true;
   if (await liTry(() => api("/linkedin/personas", { method: "POST" }), "Buscando personas")) setTimeout(() => cargar("linkedin"), 600); else b.disabled = false;
 }
 function liPerEnviadas(k) {
-  const t = LI_GRUPOS[k];
-  modal(`<h3>${t.ya}</h3><div class="s">Las que abriste. Si no alcanzaste a darle ${t.boton} a alguna, devuélvela.</div>
-    <ul class="li-env">${LI.personas.enviadas.filter((p) => p.grupo === k).map((p) => `<li class="${k === "empresa" ? "li-emp" : ""}">${liCara(p)}<div><a href="${liUrl(p.url)}" target="_blank" rel="noopener">${esc(p.nombre)}</a><span>${esc(p.cargo)}</span></div><button class="btn sm" onclick="liPerVolver(${p.id})">Devolver</button></li>`).join("")}</ul>`);
+  modal(`<h3>Ya sigues</h3><div class="s">A quienes sigues desde aquí.</div>
+    <ul class="li-env">${LI.personas.enviadas.filter((p) => p.grupo === k).map((p) => `<li class="${k === "empresa" ? "li-emp" : ""}">${liCara(p)}<div><a href="${liUrl(p.url)}" target="_blank" rel="noopener">${esc(p.nombre)}</a><span>${esc(p.cargo)}</span></div></li>`).join("")}</ul>`);
 }
-async function liPerVolver(id) { if (await liPerPut(id, "nueva")) { $("#modal").close(); cargar("linkedin"); } }
 
 function liVer(id) { liSel = id; liPintar(); $(`.li-dias [aria-pressed="true"]`)?.focus({ preventScroll: true }); }
 

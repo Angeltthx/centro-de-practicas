@@ -58,7 +58,24 @@ def todas(s):
     return s.exec(select(Publicacion).order_by(Publicacion.cuando)).all()
 
 
-def test_prepara_tres_en_la_rutina(session, ia):
+@pytest.fixture
+def tres(session):
+    """Rutina de tres, sin la del domingo (la que tenían las cuentas de antes)."""
+    linkedin.guardar_rutina(session, linkedin.RUTINA[:3])
+
+
+def test_el_domingo_sale_la_idea_de_fondo(session, ia, monkeypatch):
+    vistos, chat = [], llm.chat_json
+    monkeypatch.setattr(llm, "chat_json", lambda sistema, *a, **k: (vistos.append(linkedin.FONDO in sistema), chat(sistema, *a, **k))[1])
+    linkedin.preparar(session)
+    ps = todas(session)
+    assert len(ps) == 4 and [p.fondo for p in ps] == [p.cuando.weekday() == 6 for p in ps] and sum(vistos) == 1
+    linkedin.guardar_rutina(session, [{"dia": 1, "hora": "10:00", "fondo": True}] + linkedin.RUTINA[:1] + [{"dia": 3, "hora": "08:00"}, {"dia": 5, "hora": "08:00"}])
+    ps = todas(session)
+    assert [p.fondo for p in ps] == [p.cuando.weekday() == 1 for p in ps] and sum(p.fondo for p in ps) == 1       # la de fondo sigue en su turno
+
+
+def test_prepara_tres_en_la_rutina(session, ia, tres):
     linkedin.preparar(session)
     ps = todas(session)
     assert len(ps) == 3 and all(p.cuando > datetime.now() and p.cuando.weekday() in (0, 2, 4) and p.cuando.hour == 9 for p in ps)
@@ -70,7 +87,7 @@ def test_prepara_tres_en_la_rutina(session, ia):
         linkedin.escribir_de(session, 4)
 
 
-def test_tres_por_semana_aunque_mueva_una(session, ia):
+def test_tres_por_semana_aunque_mueva_una(session, ia, tres):
     lunes = datetime(2027, 3, 1, 9)
     for d in (1, 3, 4):                                     # martes, jueves y viernes: el lunes y miércoles quedan sin nada
         session.add(Publicacion(cuando=lunes + timedelta(days=d)))
@@ -78,7 +95,7 @@ def test_tres_por_semana_aunque_mueva_una(session, ia):
     assert linkedin.libres(session, 1, lunes - timedelta(days=1)) == [lunes + timedelta(days=7)]
 
 
-def test_mover_y_cambiar_de_puesto(session, ia):
+def test_mover_y_cambiar_de_puesto(session, ia, tres):
     linkedin.preparar(session)
     a, b, c = todas(session)
     ca, cb = a.cuando, b.cuando
@@ -90,7 +107,7 @@ def test_mover_y_cambiar_de_puesto(session, ia):
         linkedin.mover(session, c.id, datetime.now() - timedelta(hours=1))
 
 
-def test_cambiar_la_rutina(session, ia):
+def test_cambiar_la_rutina(session, ia, tres):
     linkedin.preparar(session)
     orden = [p.id for p in todas(session)]
     linkedin.guardar_rutina(session, [{"dia": 5, "hora": "18:00"}, {"dia": 1, "hora": "08:30"}, {"dia": 3, "hora": "12:00"}])

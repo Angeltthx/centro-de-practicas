@@ -105,6 +105,11 @@ def t_linkedin(s: Session) -> str:
     return linkedin.preparar(s)
 
 
+def t_seguir(s: Session) -> str:
+    from app import personas
+    return personas.seguir_pendientes(s)
+
+
 def t_personas(s: Session) -> str:
     from app import personas
     return personas.preparar(s)
@@ -126,6 +131,7 @@ TASKS = {
     "conexiones": ("Revisar conexiones", t_conexiones),
     "recordatorios": ("Recordatorios de pruebas", t_recordatorios),
     "linkedin": ("Buscar temas y escribir los borradores de LinkedIn", t_linkedin),
+    "seguir": ("Seguir en LinkedIn a quienes escogiste", t_seguir),
     "personas": ("Buscar personas para conectar en LinkedIn", t_personas),
     "piloto": ("Piloto automático: aprobar vacantes afines", t_piloto),
     "jornada": ("Jornada diaria: buscar y postularse hasta la meta", t_jornada),

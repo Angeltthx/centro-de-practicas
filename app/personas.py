@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import re
 import unicodedata
 import urllib.parse
@@ -33,7 +34,8 @@ class Persona(SQLModel, table=True):
     mensaje: str = ""                                      # nota opcional para la invitación
     puntaje: int = 0
     foto: bool = False
-    estado: str = Field(default="nueva", index=True)       # nueva | enviada | quitada
+    estado: str = Field(default="nueva", index=True)       # nueva | siguiendo (en cola) | enviada | quitada
+    aviso: Optional[str] = None                            # por qué no se pudo seguir
     encontrada_at: datetime = Field(default_factory=datetime.now)
     enviada_at: Optional[datetime] = None
 
@@ -289,15 +291,90 @@ def guardar_empresas(s: Session, vacantes: list) -> int:
     return n
 
 
+# ---------- Seguir ----------
+def _seguir(page, ruta: str) -> str | None:
+    """Le da Seguir a una página (company/x) o a una persona (in/x), con la sesión del usuario. None si quedó siguiendo; si
+    no, por qué. Nunca manda invitaciones: esas las envía él."""
+    page.goto(f"https://www.linkedin.com/{ruta}/", wait_until="domcontentloaded")
+    page.wait_for_timeout(random.randint(3500, 6000))
+    if re.search(r"/(login|authwall|checkpoint|uas)", page.url):
+        return "LinkedIn pide iniciar sesión. Conéctalo en Conexiones y dale Seguir otra vez"
+    m = re.match(r"(?:\(\d+\+?\) )?(.+?)(?:: [^:|]+)? \| LinkedIn$", page.title())
+    if not m or "/404" in page.url:
+        return "No encontré su página"
+    # la página también sugiere a otros: solo sirve el botón que lleva este nombre
+    n, main = re.escape(m[1]), page.locator("main")
+    si, no = re.compile(rf"^(Siguiendo|Following|Dejar de seguir|Unfollow)\b.*{n}\s*$", re.S), re.compile(rf"^(Seguir a|Follow) {n}\s*$")
+    ya, boton = main.get_by_role("button", name=si), main.get_by_role("button", name=no)
+    if ya.count():
+        return None
+    # a quien muestra primero Conectar se le sigue desde el menú Más, y ahí mismo se ve si ya lo sigue
+    mas = main.get_by_role("button", name=re.compile(r"^(Más|More)( acciones| actions)?$"))
+    menu_ya, menu = page.get_by_role("menuitem", name=si), page.get_by_role("menuitem", name=no)
+    if not boton.count() and ruta.startswith("in/") and mas.count():
+        mas.first.click()
+        page.wait_for_timeout(1500)
+        if menu_ya.count():
+            return None
+        boton = menu
+    if not boton.count():
+        return "En su página no hay botón Seguir"
+    boton.first.click()
+    for _ in range(10):
+        page.wait_for_timeout(1000)
+        if ya.count() or menu_ya.count():
+            return None
+    if ruta.startswith("in/") and mas.count():          # el menú se cierra al escoger: se abre otra vez para mirar
+        mas.first.click()
+        page.wait_for_timeout(1500)
+        if menu_ya.count():
+            return None
+    return "Le di Seguir pero LinkedIn no lo confirmó"
+
+
+def seguir_pendientes(s: Session) -> str:
+    """A quienes él les dio Seguir, una por una y a ritmo humano. Solo esas: nunca escoge el programa."""
+    from app.browser import browser, page_of
+    cola = lambda: s.exec(select(Persona).where(Persona.estado == "siguiendo").order_by(Persona.id)).first()  # noqa: E731
+    hechas = fallas = 0
+    if not cola():
+        return "Nada por seguir"
+    try:
+        with browser("linkedin") as ctx:
+            page = page_of(ctx)
+            while p := cola():
+                if hechas + fallas:
+                    page.wait_for_timeout(random.randint(4000, 9000))
+                try:
+                    falla = _seguir(page, _ruta(p))
+                except Exception:  # noqa: BLE001
+                    log.exception("Seguir a %s", p.vanity)
+                    falla = "LinkedIn no respondió. Prueba otra vez en un rato"
+                cambiar(s, p.id, "nueva" if falla else "enviada")
+                p.aviso = falla
+                s.add(p)
+                s.commit()
+                hechas, fallas = hechas + (not falla), fallas + bool(falla)
+    except Exception:
+        s.rollback()
+        while p := cola():                  # si el navegador no abrió, que no queden esperando para siempre
+            cambiar(s, p.id, "nueva")
+            p.aviso = "No pude abrir LinkedIn. Prueba otra vez en un rato"
+            s.add(p)
+            s.commit()
+        raise
+    return f"{hechas} seguidas, {fallas} sin seguir"
+
+
 # ---------- Panel ----------
 def cambiar(s: Session, pid: int, estado: str) -> Persona:
     """nueva → enviada o quitada; enviada → nueva, si se arrepintió antes de mandarla."""
     p = s.get(Persona, pid)
     if not p or p.estado == "quitada":
         raise LookupError
-    if estado not in ("nueva", "enviada", "quitada"):
+    if estado not in ("nueva", "enviada", "quitada") and not (estado == "siguiendo" and p.estado == "nueva"):
         raise ValueError("Ese cambio no es válido")
-    p.estado = estado
+    p.estado, p.aviso = estado, None
     p.enviada_at = datetime.now() if estado == "enviada" else None
     if estado == "quitada":
         _foto(p.github).unlink(missing_ok=True)
@@ -318,17 +395,23 @@ def foto(s: Session, pid: int) -> tuple[bytes, str]:
     return b, tipo_foto(b) or "application/octet-stream"
 
 
+def _ruta(p: Persona) -> str:
+    return f"{'company' if p.grupo == 'empresa' else 'in'}/{urllib.parse.quote(p.vanity)}"
+
+
 def _ver(p: Persona) -> dict:
-    return {**p.model_dump(exclude={"github", "vanity"}), "url": f"https://www.linkedin.com/{'company' if p.grupo == 'empresa' else 'in'}/{urllib.parse.quote(p.vanity)}/"}
+    return {**p.model_dump(exclude={"github", "vanity"}), "url": f"https://www.linkedin.com/{_ruta(p)}/"}
 
 
 def panel(s: Session) -> dict:
     from app import tasks
     from app.models import TaskRun
+    if s.exec(select(Persona.id).where(Persona.estado == "siguiendo")).first():
+        tasks.run_async("seguir")               # si ya está corriendo no hace nada; si el programa se cerró a medias, sigue
     ult = s.exec(select(TaskRun).where(TaskRun.name == "personas").order_by(col(TaskRun.id).desc()).limit(1)).first()
     enviadas = s.exec(select(Persona).where(Persona.estado == "enviada").order_by(col(Persona.enviada_at).desc())).all()
     return {
-        "nuevas": [_ver(p) for g in GRUPOS for p in s.exec(select(Persona).where(Persona.estado == "nueva", Persona.grupo == g)
+        "nuevas": [_ver(p) for g in GRUPOS for p in s.exec(select(Persona).where(col(Persona.estado).in_(["nueva", "siguiendo"]), Persona.grupo == g)
                                                            .order_by(col(Persona.puntaje).desc(), Persona.id).limit(QUIETO)).all()],
         "universidad": (profile.load_profile().get("educacion") or {}).get("universidad"),
         "enviadas": [_ver(p) for p in enviadas[:60]],

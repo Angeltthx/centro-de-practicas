@@ -1,5 +1,5 @@
 """Sección LinkedIn: el programa vigila noticias y blogs, escoge lo interesante para el perfil del usuario y le escribe
-publicaciones con su forma de escribir. Tres por semana, en los días y horas que él escoja (su rutina).
+publicaciones con su forma de escribir. Tres por semana y una de fondo los domingos, en los días y horas que él escoja (su rutina).
 
 Nada sale sin que él lo apruebe. Lo aprobado se publica solo a su hora, por la vía oficial (app/linkedin_api.py). No
 recorre perfiles; si él sube el archivo que LinkedIn
@@ -44,6 +44,7 @@ class Publicacion(SQLModel, table=True):
     creada_at: datetime = Field(default_factory=datetime.now)
     publicada_at: Optional[datetime] = None
     idea_id: Optional[int] = None
+    fondo: bool = False                        # la idea de fondo de la semana (ver FONDO)
     urn: Optional[str] = None                  # el identificador que devolvió LinkedIn: prueba de que salió
 
 
@@ -65,7 +66,8 @@ class Idea(SQLModel, table=True):
 # aprobada: sale sola a su hora. publicando: se está mandando. revisar: se cortó a la mitad y no se sabe si salió
 ESTADOS = {"borrador", "aprobada", "publicando", "revisar", "publicada", "descartada"}
 VIVAS = ("borrador", "aprobada", "publicando", "revisar")
-RUTINA = [{"dia": 0, "hora": "09:00"}, {"dia": 2, "hora": "09:00"}, {"dia": 4, "hora": "09:00"}]      # 0 = lunes
+RUTINA = [{"dia": 0, "hora": "09:00"}, {"dia": 2, "hora": "09:00"}, {"dia": 4, "hora": "09:00"},
+          {"dia": 6, "hora": "09:00", "fondo": True}]      # 0 = lunes. fondo: la idea de fondo de la semana
 UA = {"User-Agent": "Mozilla/5.0"}
 
 SEG, MOD, TEC = "Ciberseguridad", "Modelos de IA nuevos", "Nuevas tecnologías"
@@ -397,6 +399,14 @@ Una contraseña uno la cambia mañana, pero una historia clínica tiene que agua
 Si hay textos o correcciones de él, esos mandan sobre todo lo anterior: escribe como los dejó y no repitas lo que quitó.
 Responde un json {"texto": "la publicación, en uno o dos bloques"}"""
 
+FONDO = """
+
+ESTA ES LA IDEA DE FONDO DE LA SEMANA. La gente tiene que leerla y pensar «qué interesante, no lo había visto así».
+- La noticia es apenas la excusa, no la resumas: casi no se nombra o ni sale. Lo que importa es una idea que siga siendo cierta en un año
+- Busca lo que va en contra de lo que uno supone y explícalo con una comparación de la vida diaria que cualquiera entienda
+- Tiene que ser verdad comprobable, no una frase que suene bonita. Si no estás seguro, escoge otra idea del mismo artículo
+- Entre 50 y 75 palabras. El nivel es el del ejemplo C, con otra idea y otra forma"""
+
 REVISOR = """Comparas una publicación con el artículo del que habla. Busca (1) datos de la noticia que el artículo no dice o dice
 distinto, o exageraciones, (2) experiencias o hechos que la persona afirma haber vivido y que no están en su perfil,
 (3) explicaciones técnicas falsas. No señales opiniones, dudas, gustos, hábitos comunes ni el estilo o la puntuación.
@@ -479,7 +489,7 @@ def _revisar(texto: str, material: dict, perfil: dict) -> list[str]:
     return [str(x)[:200] for x in (r.get("problemas") or []) if x][:4]
 
 
-def _escribir(s: Session, idea: Idea, pedido: str = "", anterior: str = "") -> dict:
+def _escribir(s: Session, idea: Idea, pedido: str = "", anterior: str = "", fondo: bool = False) -> dict:
     nunca, perfil = ajustes()["nunca"], _perfil_corto()
     art = _articulo(idea)
     material = {"medio": idea.fuente, "titular": idea.titulo, "resumen": idea.resumen or None,
@@ -491,7 +501,7 @@ def _escribir(s: Session, idea: Idea, pedido: str = "", anterior: str = "") -> d
              "abre_y_cierra_distinto_a": [t for t in recientes if t != anterior]}
     if anterior:
         datos |= {"version_anterior": anterior, "pedido": pedido or "Otra versión, con otro punto de vista y otra primera línea"}
-    sistema = profile.con_nombre(SISTEMA)
+    sistema = profile.con_nombre(SISTEMA + (FONDO if fondo else ""))
     mejor, corregir = None, []
     for _ in range(3):
         if corregir:
@@ -537,13 +547,13 @@ def _semana(c: datetime) -> date:
 
 
 def libres(s: Session, n: int, ahora: datetime | None = None) -> list[datetime]:
-    """Los próximos `n` turnos sin publicación, sin pasar de tres por semana aunque él haya movido alguna de día."""
+    """Los próximos `n` turnos sin publicación, sin pasar de los de una semana aunque él haya movido alguna de día."""
     puestas = list(s.exec(select(Publicacion.cuando).where(Publicacion.estado != "descartada")).all())
-    out = []
-    for c in _turnos(ajustes()["rutina"], (ahora or datetime.now()) + timedelta(minutes=30)):
+    out, rutina = [], ajustes()["rutina"]
+    for c in _turnos(rutina, (ahora or datetime.now()) + timedelta(minutes=30)):
         if len(out) >= n:
             break
-        if any(x.date() == c.date() for x in puestas) or sum(_semana(x) == _semana(c) for x in puestas) >= 3:
+        if any(x.date() == c.date() for x in puestas) or sum(_semana(x) == _semana(c) for x in puestas) >= len(rutina):
             continue
         out.append(c)
         puestas.append(c)
@@ -557,9 +567,9 @@ def _pendientes(s: Session, *estados: str) -> list[Publicacion]:
 
 def guardar_rutina(s: Session, rutina: list[dict]) -> dict:
     """Cambia días y horas, y pasa a la nueva rutina las que todavía no han salido, en el mismo orden."""
-    limpia = [{"dia": int(r["dia"]), "hora": "%02d:%02d" % _hora(r.get("hora"))} for r in rutina]
-    if len(limpia) != 3 or len({r["dia"] for r in limpia}) != 3 or not all(0 <= r["dia"] <= 6 for r in limpia):
-        raise ValueError("Escoge tres días distintos")
+    limpia = [{"dia": int(r["dia"]), "hora": "%02d:%02d" % _hora(r.get("hora")), "fondo": bool(r.get("fondo"))} for r in rutina]
+    if len(limpia) not in (3, 4) or len({r["dia"] for r in limpia}) != len(limpia) or not all(0 <= r["dia"] <= 6 for r in limpia):
+        raise ValueError("Cada publicación va en un día distinto")
     limpia.sort(key=lambda r: r["dia"])
     d = _leer()
     d["rutina"] = limpia
@@ -567,10 +577,11 @@ def guardar_rutina(s: Session, rutina: list[dict]) -> dict:
     ahora = datetime.now()
     futuras = [p for p in _pendientes(s, "borrador", "aprobada") if p.cuando > ahora]
     fijas = [c for c in s.exec(select(Publicacion.cuando).where(col(Publicacion.estado).in_(["publicada", "revisar", "publicando"]))).all()]
-    turnos = _turnos(limpia, ahora + timedelta(minutes=30))
+    turnos, de_fondo = list(_turnos(limpia, ahora + timedelta(minutes=30))), {r["dia"] for r in limpia if r["fondo"]}
     for p in futuras:
-        # la semana ya puede tener publicadas: esas cuentan para el tope de tres
-        p.cuando = next(c for c in turnos if all(x.date() != c.date() for x in fijas) and sum(_semana(x) == _semana(c) for x in fijas) < 3)
+        # la semana ya puede tener publicadas: esas cuentan para el tope
+        p.cuando = next(c for c in turnos if (not de_fondo or (c.weekday() in de_fondo) == p.fondo)
+                        and all(x.date() != c.date() for x in fijas) and sum(_semana(x) == _semana(c) for x in fijas) < len(limpia))
         fijas.append(p.cuando)
         s.add(p)
     s.commit()
@@ -616,8 +627,9 @@ def _mejor_idea(s: Session) -> Idea | None:
 
 
 def _crear(s: Session, idea: Idea, cuando: datetime) -> Publicacion:
-    r = _escribir(s, idea)
-    p = Publicacion(cuando=cuando, tema=idea.titulo_es, texto_original=r["texto"], por_que=idea.por_que, fuente_titulo=idea.titulo,
+    fondo = any(x.get("fondo") and x["dia"] == cuando.weekday() for x in ajustes()["rutina"])
+    r = _escribir(s, idea, fondo=fondo)
+    p = Publicacion(cuando=cuando, fondo=fondo, tema=idea.titulo_es, texto_original=r["texto"], por_que=idea.por_que, fuente_titulo=idea.titulo,
                     fuente_url=idea.url, idea_id=idea.id, **r)
     idea.estado = "usada"
     s.add(p)
@@ -628,7 +640,7 @@ def _crear(s: Session, idea: Idea, cuando: datetime) -> Publicacion:
 
 
 def preparar(s: Session) -> str:
-    """Vigila internet y escribe lo que falte para tener siempre tres publicaciones por delante."""
+    """Vigila internet y escribe lo que falte para tener siempre lista la semana que sigue."""
     ahora = datetime.now()
     d = _leer()
     if not d.get("activo"):
@@ -656,7 +668,7 @@ def preparar(s: Session) -> str:
 
 def _faltan(s: Session) -> int:
     ahora = datetime.now()
-    return max(0, 3 - sum(p.cuando > ahora for p in _pendientes(s, "borrador", "aprobada")))
+    return max(0, len(ajustes()["rutina"]) - sum(p.cuando > ahora for p in _pendientes(s, "borrador", "aprobada")))
 
 
 def escribir_de(s: Session, idea_id: int) -> Publicacion:
@@ -687,7 +699,7 @@ def otra_version(s: Session, pid: int, pedido: str = "") -> Publicacion:
     idea = s.get(Idea, x.idea_id) if x.idea_id else None
     if not idea:
         raise ValueError("Este borrador no tiene un tema guardado: edítalo o descártalo")
-    r = _escribir(s, idea, pedido.strip()[:500], x.texto)
+    r = _escribir(s, idea, pedido.strip()[:500], x.texto, x.fondo)
     s.refresh(x)
     if x.estado != "borrador":
         raise ValueError("La aprobaste o descartaste mientras la reescribía: la dejé como estaba")
@@ -758,6 +770,7 @@ def publicar_una(s: Session, pid: int, de: tuple[str, ...] = ("aprobada",)) -> P
     try:
         x.urn = linkedin_api.publicar(x.texto)
         x.estado, x.publicada_at, x.aviso = "publicada", datetime.now(), None
+        x.cuando = min(x.cuando, x.publicada_at)         # si salió antes de tiempo, su día queda libre
     except linkedin_api.NoSalio as e:
         # sin permiso o sin internet sigue aprobada y sale cuando se pueda; si LinkedIn la rechazó, la mira él
         x.estado = "aprobada" if (e.reconectar or e.luego) and "aprobada" in de else "borrador"

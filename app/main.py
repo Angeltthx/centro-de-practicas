@@ -40,6 +40,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Centro de prácticas", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=WEB), name="static")
+# versión del panel: si cambia, las pestañas que estaban abiertas se recargan solas (web/app.js: revisarVersion)
+PANEL = str(max(int(f.stat().st_mtime) for f in WEB.glob("*.*")))
 
 
 @app.get("/")
@@ -61,6 +63,7 @@ async def no_cache(request, call_next):
     if not request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-cache, must-revalidate"
     else:
+        resp.headers["X-Panel"] = PANEL
         resp.headers.setdefault("Cache-Control", "no-store")        # datos personales: no guardarlos en caché
     h = resp.headers
     if "text/html" in h.get("content-type", ""):
@@ -445,7 +448,9 @@ def linkedin_buscar_personas():
 @app.put("/api/linkedin/personas/{pid}")
 def linkedin_persona(pid: int, data: dict = Body(...), s: Session = Depends(get_session)):
     try:
-        personas.cambiar(s, pid, str(data.get("estado") or ""))
+        p = personas.cambiar(s, pid, str(data.get("estado") or ""))
+        if p.estado == "siguiendo":
+            tasks.run_async("seguir")
     except LookupError:
         raise HTTPException(404)
     except ValueError as e:

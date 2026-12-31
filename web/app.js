@@ -1,10 +1,20 @@
 // Centro de prácticas, panel. Todo el contenido externo (correos, vacantes) se escapa con esc().
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Una pestaña abierta desde antes de un cambio tiene botones viejos: se recarga sola, sin interrumpir lo que esté escribiendo
+let _version = null, _vieja = false;
+function revisarVersion(v) {
+  if (v) { _version ??= v; _vieja = v !== _version; }
+  const ocupado = document.querySelector("dialog[open], #pil-save:not([disabled])") || document.activeElement?.matches("input, textarea, select")
+    || [...document.querySelectorAll("textarea")].some((t) => t.value !== t.defaultValue);
+  if (_vieja && !ocupado) location.reload();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !window.DEMO_API) fetch("/api/health").then((r) => revisarVersion(r.headers.get("X-Panel"))).catch(() => {}); });
 const api = async (path, opts = {}) => {
   if (window.DEMO_API) return window.DEMO_API(path, opts);
   const r = await fetch("/api" + path, { headers: { "Content-Type": "application/json" }, ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined });
+  if (!opts.method) revisarVersion(r.headers.get("X-Panel"));
   if (r.status === 401 && !path.startsWith("/auth/")) { mostrarEntrada(); throw new Error("Inicia sesión"); }
   if (r.status === 403 && !opts._reintento) {
     const txt = await r.text();

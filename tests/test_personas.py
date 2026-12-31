@@ -119,3 +119,30 @@ def test_empresas_con_vacantes_para_el(session, monkeypatch):
     personas.cambiar(session, d[0]["id"], "quitada")
     personas.guardar_empresas(session, v)
     assert personas.panel(session)["nuevas"] == []                                   # la que quitó no vuelve
+
+
+def test_sigue_solo_las_que_el_escogio(session, monkeypatch):
+    from contextlib import contextmanager
+    from app import browser
+    hechas = []
+
+    @contextmanager
+    def nav(perfil):
+        yield type("C", (), {"pages": [type("P", (), {"wait_for_timeout": lambda self, ms: None})()]})()
+    monkeypatch.setattr(browser, "browser", nav)
+    monkeypatch.setattr(personas, "_seguir", lambda page, v: hechas.append(v) or ("LinkedIn no lo confirmó" if v == "company/mala" else None))
+    ps = {v: Persona(github=f"empresa:{v}", grupo="empresa", vanity=v, nombre=v) for v in ("una", "mala", "otra")}
+    ana = Persona(github="ana", vanity="ana", nombre="Ana")
+    session.add_all([*ps.values(), ana])
+    session.commit()
+    assert personas.seguir_pendientes(session) == "Nada por seguir" and hechas == []
+    for x in (ps["una"], ps["mala"], ana):
+        personas.cambiar(session, x.id, "siguiendo")
+    assert personas.seguir_pendientes(session) == "2 seguidas, 1 sin seguir" and hechas == ["company/una", "company/mala", "in/ana"]
+    assert ps["una"].estado == ana.estado == "enviada" and ps["otra"].estado == "nueva"
+    assert ps["mala"].estado == "nueva" and "confirmó" in ps["mala"].aviso
+    monkeypatch.setattr(browser, "browser", lambda perfil: (_ for _ in ()).throw(RuntimeError("no abre")))
+    personas.cambiar(session, ps["otra"].id, "siguiendo")
+    with pytest.raises(RuntimeError):
+        personas.seguir_pendientes(session)
+    assert ps["otra"].estado == "nueva" and "No pude abrir" in ps["otra"].aviso
