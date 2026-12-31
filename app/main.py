@@ -492,6 +492,15 @@ def linkedin_rutina(data: list[dict] = Body(...), s: Session = Depends(get_sessi
         raise HTTPException(400, str(e) if type(e) is ValueError else "Esa rutina no es válida")
 
 
+@app.put("/api/linkedin/orden")
+def linkedin_orden(data: list[dict] = Body(...), s: Session = Depends(get_session)):
+    try:
+        linkedin.ordenar(s, data)
+    except (ValueError, KeyError, TypeError) as e:
+        raise HTTPException(400, str(e) if "Recarga" in str(e) else "Ese orden no es válido")
+    return {"ok": True}
+
+
 @app.put("/api/linkedin/idioma")
 def linkedin_idioma(data: dict = Body(...), s: Session = Depends(get_session)):
     """Rutina y pendientes, todo en español o todo en inglés."""

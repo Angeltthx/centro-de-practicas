@@ -21,8 +21,8 @@ function liTurno(p) {
     <label for="li-hora">a las</label><input id="li-hora" type="time" value="${liH(p.cuando)}" onchange="liMover(${p.id})"></div>`;
 }
 // Español o inglés. `accion` lleva IDI donde va el idioma escogido
-const liIdioma = (cual, accion, nombre) => `<span class="li-idi" role="group" aria-label="${nombre}">${[["es", "Español"], ["en", "Inglés"]].map(([k, n]) =>
-  `<button type="button" aria-pressed="${k === cual}" onclick="${accion.replace("IDI", k)}">${n}</button>`).join("")}</span>`;
+const liIdioma = (cual, accion, nombre, corto) => `<span class="li-idi" role="group" aria-label="${nombre}">${[["es", "Español"], ["en", "Inglés"]].map(([k, n]) =>
+  `<button type="button" aria-pressed="${k === cual}" ${corto ? `aria-label="${n}" title="${n}"` : ""} onclick="${accion.replace("IDI", k)}">${corto ? k.toUpperCase() : n}</button>`).join("")}</span>`;
 // Mientras cambia, el botón escogido queda marcado y girando
 function liGira(b) { b.parentNode.querySelectorAll("button").forEach((x) => { x.disabled = true; x.setAttribute("aria-pressed", x === b); }); b.insertAdjacentHTML("afterbegin", `<span class="spin" aria-hidden="true"></span>`); }
 async function liCambiaIdioma(id, idioma, b) {
@@ -71,6 +71,63 @@ const liIdea = (i) => `<div class="li-idea"><h3>${esc(i.titulo_es)}</h3>
     <p>${esc(i.por_que)}. ${liUrl(i.url) ? `<a href="${liUrl(i.url)}" target="_blank" rel="noopener">${esc(i.fuente)}</a>` : esc(i.fuente)}</p>
     <div class="acts"><button class="btn sm" onclick="liEscribir(${i.id}, this)">${ic("sparkle")}Escribir de esto</button><button class="btn sm ghost" onclick="liQuitar(${i.id})">No me interesa</button></div></div>`;
 
+// ---------- Tu semana: qué sale cada día, en orden, y el horario de siempre ----------
+// Los días se quedan quietos y lo que se mueve es la publicación. Lo que ya pasó o se está enviando no se ordena.
+const liFilas = () => LI.pendientes.filter((p) => !liPaso(p) && (p.estado === "borrador" || p.estado === "aprobada")).map((p) => ({ c: p.cuando, p }))
+  .concat((LI.huecos || []).map((c) => ({ c }))).sort((a, b) => (a.c < b.c ? -1 : 1));
+function liFila({ c, p }, i, todas) {
+  const f = d(c), dia = `${DIAS[f.getDay()]} ${f.getDate()}`;
+  return `<li><time datetime="${c.slice(0, 16)}"><b>${liMay(DIAS_C[f.getDay()])} ${f.getDate()}</b>${hora(c)}</time>${!p ? `<p class="li-hueco">Libre</p>`
+    : `<div class="li-carta ${p.id === liSel ? "on" : ""}" data-id="${p.id}"><span class="li-asa" title="Arrastra para cambiar el día" onpointerdown="liArrastra(event, ${i})">${ic("grip")}</span>
+      <button class="li-ver" ${p.id === liSel ? `aria-current="true"` : ""} onclick="liVer(${p.id}, true)"><b>${esc(p.tema)}</b><span class="${p.estado === "aprobada" ? "li-ok" : "li-pend"}">${p.estado === "aprobada" ? "Aprobada" : "Falta aprobar"}<i>, en ${p.idioma === "en" ? "inglés" : "español"}</i></span></button>
+      <span class="li-mueve"><button aria-label="Subir la del ${dia}" title="Que salga antes" ${i ? "" : "disabled"} onclick="liOrdena(${i}, ${i - 1}, 0)">${ic("sube")}</button><button aria-label="Bajar la del ${dia}" title="Que salga después" ${i < todas.length - 1 ? "" : "disabled"} onclick="liOrdena(${i}, ${i + 1}, 1)">${ic("baja")}</button></span></div>`}</li>`;
+}
+function liSemana(d) {
+  const filas = liFilas(), corto = innerWidth <= 480, r0 = d.rutina[0].idioma || "es", fondo = d.rutina.find((r) => r.fondo);
+  return `<div class="panel li-sem"><div class="panel-h"><h2>Tu semana</h2></div><div class="panel-b">
+    ${filas.length ? `<p class="li-ayuda">Arrastra una publicación, o usa las flechas, para cambiar el día en que sale.</p><ol class="li-cola">${filas.map(liFila).join("")}</ol>` : ""}
+    <h3>Horario de cada semana</h3>
+    <div class="li-hor"><div class="li-cab" aria-hidden="true"><span>Día</span><span>Hora</span><span>Idioma</span><span>Enlace</span></div>${d.rutina.map((r, i) => { const n = LI_SEM[r.dia].toLowerCase(); return `<div>
+      <select aria-label="Día, hoy ${n}" onchange="liRutina(${i}, { dia: +this.value })">${LI_SEM.map((x, k) => `<option value="${k}" ${k === r.dia ? "selected" : ""}>${corto ? x.slice(0, 3) : x}</option>`).join("")}</select>
+      <input type="time" aria-label="Hora del ${n}" value="${r.hora}" onchange="liRutina(${i}, { hora: this.value })">
+      ${liIdioma(r.idioma || "es", `liRutina(${i}, { idioma: 'IDI' }, this)`, `Idioma del ${n}`, true)}
+      <input type="checkbox" aria-label="Con enlace al artículo el ${n}" title="Con enlace al artículo" ${r.articulo ? "checked" : ""} onchange="liRutina(${i}, { articulo: this.checked })"></div>`; }).join("")}</div>
+    <div class="li-todo"><span>Todo en</span>${liIdioma(d.pendientes.concat(d.rutina).every((x) => (x.idioma || "es") === r0) ? r0 : "", "liTodo('IDI', this)", "Todo en el mismo idioma")}</div>
+    <p class="li-ayuda">Lo que cambies aquí también cambia en lo que ya está escrito.${fondo ? ` La del ${LI_SEM[fondo.dia].toLowerCase()} es la idea de fondo.` : ""}</p></div></div>`;
+}
+// Pone la publicación `de` en el puesto `a` y las demás se corren. Cada puesto conserva su día y su hora
+async function liOrdena(de, a, flecha) {
+  const filas = liFilas(), ps = filas.map((f) => f.p), [x] = ps.splice(de, 1);
+  ps.splice(a, 0, x);
+  const body = ps.flatMap((p, i) => (p && p.cuando !== filas[i].c ? [{ id: p.id, cuando: filas[i].c }] : []));
+  document.querySelectorAll(".li-mueve button").forEach((b) => { b.disabled = true; });
+  if (body.length && await liTry(() => api("/linkedin/orden", { method: "PUT", body }))) toast(`Sale el ${liCuando(filas[a].c)}${x.estado === "borrador" ? ". Falta que la apruebes" : ""}`);
+  await cargarLinkedin();
+  if (flecha === undefined) return;
+  const bs = [...document.querySelectorAll(`.li-carta[data-id="${x.id}"] .li-mueve button`)];
+  (bs[flecha]?.disabled ? bs[1 - flecha] : bs[flecha])?.focus({ preventScroll: true });
+}
+function liArrastra(ev, de) {
+  if (ev.button) return;
+  ev.preventDefault(); clearTimeout(_liT);              // que no se repinte a mitad de camino
+  const asa = ev.currentTarget, carta = asa.closest(".li-carta"), lis = [...asa.closest("ol").children], y0 = ev.clientY + scrollY;
+  const medios = lis.map((l) => { const r = l.getBoundingClientRect(); return r.top + r.height / 2 + scrollY; });
+  let a = de;
+  asa.setPointerCapture(ev.pointerId); carta.classList.add("va");
+  asa.onpointermove = (e) => {
+    const dy = e.clientY + scrollY - y0, y = medios[de] + dy;
+    carta.style.transform = `translateY(${dy}px)`;
+    a = medios.reduce((m, v, i) => (Math.abs(v - y) < Math.abs(medios[m] - y) ? i : m), de);
+    lis.forEach((l, i) => l.classList.toggle("aqui", i === a && i !== de));
+  };
+  const fin = (si) => {
+    asa.onpointermove = asa.onpointerup = asa.onpointercancel = null;
+    carta.classList.remove("va"); carta.style.transform = ""; lis.forEach((l) => l.classList.remove("aqui"));
+    if (si && a !== de) liOrdena(de, a); else cargarLinkedin();
+  };
+  asa.onpointerup = () => fin(true); asa.onpointercancel = () => fin(false);
+}
+
 async function cargarLinkedin() {
   const [d] = await Promise.all([api("/linkedin"), loadResumen()]);
   LI = d;
@@ -99,13 +156,7 @@ function liPintar() {
       ${d.publicadas.length ? `<div class="panel"><div class="panel-h"><h2>Ya publicadas <span class="count">${d.publicadas.length}</span></h2></div>
         <div class="list">${d.publicadas.map((x) => `<details class="li-hecha"><summary><b>${esc(x.tema)}</b><span class="muted">${fmtDate(x.publicada_at)}</span></summary><div class="li-txt">${esc(x.texto)}</div>${/^urn:li:[\w:]+$/.test(x.urn || "") ? `<a href="https://www.linkedin.com/feed/update/${x.urn}/" target="_blank" rel="noopener">Verla en LinkedIn</a>` : ""}</details>`).join("")}</div></div>` : ""}
     </div>
-    <div class="stack"><div class="panel"><div class="panel-h"><h2>Cada semana</h2></div><div class="panel-b"><div class="li-rutina">${d.rutina.map((r, i) => { const n = LI_SEM[r.dia].toLowerCase(); return `<div>
-        <select aria-label="Día, hoy ${n}" onchange="liRutina(${i}, { dia: +this.value })">${LI_SEM.map((x, k) => `<option value="${k}" ${k === r.dia ? "selected" : ""}>${x}</option>`).join("")}</select>
-        <input type="time" aria-label="Hora del ${n}" value="${r.hora}" onchange="liRutina(${i}, { hora: this.value })">
-        <p>${liIdioma(r.idioma || "es", `liRutina(${i}, { idioma: 'IDI' }, this)`, `Idioma del ${n}`)}
-          <label><input type="checkbox" ${r.articulo ? "checked" : ""} onchange="liRutina(${i}, { articulo: this.checked })">Con enlace al artículo</label></p></div>`; }).join("")}</div>
-      <div class="li-todo"><span>Todo en</span>${liIdioma(d.pendientes.concat(d.rutina).every((x) => (x.idioma || "es") === (d.rutina[0].idioma || "es")) ? d.rutina[0].idioma || "es" : "", "liTodo('IDI', this)", "Todo en el mismo idioma")}</div>
-      <p class="li-ayuda" style="margin:12px 0 0">Todas llevan imagen. El idioma y el enlace también cambian en las que ya están escritas para ese día.${d.rutina.some((r) => r.fondo) ? ` La del ${LI_SEM[d.rutina.find((r) => r.fondo).dia].toLowerCase()} es la idea de fondo, para que la gente se quede pensando.` : ""}</p></div></div>
+    <div class="stack">${liSemana(d)}
     <div class="panel"><div class="panel-h"><h2>Más temas que encontré</h2>${d.vigilado ? `<span class="muted meta">${hace(d.vigilado)}</span>` : ""}</div>
       ${d.ideas.length ? d.ideas.map(liIdea).join("") : empty("search", "Nada nuevo por ahora", "Reviso cada mañana a las 7.")}</div></div></div>`;
 }
@@ -188,7 +239,10 @@ function liPerEnviadas(k) {
     <ul class="li-env">${LI.personas.enviadas.filter((p) => p.grupo === k).map((p) => `<li class="${k === "empresa" ? "li-emp" : ""}">${liCara(p)}<div><a href="${liUrl(p.url)}" target="_blank" rel="noopener">${esc(p.nombre)}</a><span>${esc(p.cargo)}</span></div></li>`).join("")}</ul>`);
 }
 
-function liVer(id) { liSel = id; liPintar(); $(`.li-dias [aria-pressed="true"]`)?.focus({ preventScroll: true }); }
+function liVer(id, semana) {
+  liSel = id; liPintar(); $(semana ? ".li-ver[aria-current]" : `.li-dias [aria-pressed="true"]`)?.focus({ preventScroll: true });
+  if (semana && $(".li-dias").getBoundingClientRect().top < 0) $(".li-dias").scrollIntoView({ block: "center" });
+}
 
 const liTry = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok); return r ?? true; } catch (e) { toast(_errTxt(e).slice(0, 140)); return null; } };
 async function liPreparar(btn) {

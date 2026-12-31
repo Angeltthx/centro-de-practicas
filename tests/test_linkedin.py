@@ -107,6 +107,25 @@ def test_mover_y_cambiar_de_puesto(session, ia, tres):
         linkedin.mover(session, c.id, datetime.now() - timedelta(hours=1))
 
 
+def test_ordenar_la_cola(session, ia, tres):
+    linkedin.preparar(session)
+    a, b, c = todas(session)
+    t = [x.cuando for x in (a, b, c)]
+    linkedin.ordenar(session, [{"id": c.id, "cuando": t[0].isoformat()}, {"id": a.id, "cuando": t[1].isoformat()}, {"id": b.id, "cuando": t[2].isoformat()}])
+    assert [p.id for p in todas(session)] == [c.id, a.id, b.id] and [p.cuando for p in todas(session)] == t
+    pasado = (datetime.now() - timedelta(days=1)).isoformat()
+    for malo in ([{"id": a.id, "cuando": t[0].isoformat()}], [{"id": a.id, "cuando": pasado}], [{"id": 999, "cuando": t[0].isoformat()}]):
+        with pytest.raises(ValueError):
+            linkedin.ordenar(session, malo)
+    c.estado = "publicando"
+    session.commit()
+    with pytest.raises(ValueError):
+        linkedin.ordenar(session, [{"id": c.id, "cuando": (t[2] + timedelta(days=1)).isoformat()}])
+    assert linkedin.huecos(session) == []
+    linkedin.cambiar_estado(session, a.id, "descartada")
+    assert linkedin.huecos(session) == [t[1]]
+
+
 def test_cambiar_la_rutina(session, ia, tres):
     linkedin.preparar(session)
     orden = [p.id for p in todas(session)]

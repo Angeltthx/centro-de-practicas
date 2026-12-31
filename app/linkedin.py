@@ -889,6 +889,36 @@ def mover(s: Session, pid: int, cuando: datetime) -> Publicacion:
     return x
 
 
+def ordenar(s: Session, orden: list[dict]) -> None:
+    """Cambia de una vez en qué turno sale cada una. Llegan solo las que cambian, cada una con su nueva fecha."""
+    ahora = datetime.now()
+    nuevas = {int(o["id"]): datetime.fromisoformat(str(o["cuando"])).replace(second=0, microsecond=0, tzinfo=None) for o in orden}
+    vivas = {p.id: p for p in _pendientes(s)}
+    if len(nuevas) != len(orden) or not all(i in vivas and vivas[i].estado in ("borrador", "aprobada") for i in nuevas):
+        raise ValueError("Alguna de esas publicaciones ya no se puede mover. Recarga la página")
+    if any(not ahora < c <= ahora + timedelta(days=90) for c in nuevas.values()):
+        raise ValueError("Uno de esos días ya pasó. Recarga la página")
+    dias = [nuevas.get(i, p.cuando).date() for i, p in vivas.items()]
+    if len(set(dias)) < len(dias):
+        raise ValueError("Quedarían dos publicaciones el mismo día. Recarga la página")
+    for i, c in nuevas.items():
+        vivas[i].cuando = c
+        s.add(vivas[i])
+    s.commit()
+
+
+def huecos(s: Session) -> list[datetime]:
+    """Los turnos de la rutina que quedaron vacíos antes de la última que está en cola."""
+    cola = [p.cuando for p in _pendientes(s)]
+    dias, out = {c.date() for c in cola}, []
+    for c in _turnos(ajustes()["rutina"], datetime.now()):
+        if not cola or c > max(cola):
+            break
+        if c.date() not in dias:
+            out.append(c)
+    return out
+
+
 # ---------- Borradores ----------
 def _mejor_idea(s: Session, articulo: bool = False, idioma: str = "es") -> Idea | None:
     """La mejor del tema que menos salga en las que ya están listas, primero las que traen algo más que el titular.
@@ -1128,7 +1158,7 @@ def panel(s: Session) -> dict:
     ult = s.exec(select(TaskRun).where(TaskRun.name == "linkedin").order_by(col(TaskRun.id).desc()).limit(1)).first()
     a = ajustes()
     return {
-        "pendientes": _pendientes(s),
+        "pendientes": _pendientes(s), "huecos": huecos(s),
         "publicadas": s.exec(select(Publicacion).where(Publicacion.estado == "publicada")
                              .order_by(col(Publicacion.publicada_at).desc()).limit(20)).all(),
         "ideas": s.exec(select(Idea).where(Idea.estado == "nueva").order_by(col(Idea.puntaje).desc(), col(Idea.id).desc()).limit(8)).all(),
