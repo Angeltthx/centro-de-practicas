@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#1e2a6b"/>
+    </linearGradient>
+    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4ade80"/>
+      <stop offset="1" stop-color="#16a34a"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="58" fill="url(#bg)"/>
+  <!-- maletín -->
+  <path d="M98 74a16 16 0 0 1 16-16h28a16 16 0 0 1 16 16v10h-16v-8a4 4 0 0 0-4-4h-20a4 4 0 0 0-4 4v8H98z" fill="#fff"/>
+  <rect x="44" y="84" width="168" height="112" rx="20" fill="#fff"/>
+  <rect x="44" y="124" width="168" height="8" fill="#c7d2fe"/>
+  <rect x="116" y="116" width="24" height="24" rx="6" fill="#1e2a6b"/>
+  <!-- escudo con visto bueno (ciberseguridad) -->
+  <g transform="translate(150 136)">
+    <path d="M38 2l34 12v26c0 24-15 40-34 48C19 80 4 64 4 40V14z" fill="url(#sh)" stroke="#fff" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M22 44l11 11 22-24" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

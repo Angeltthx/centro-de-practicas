@@ -1,0 +1,18 @@
+[Unit]
+Description=Centro de prácticas (panel, reloj y navegadores)
+After=network-online.target centro-xvfb.service
+Wants=network-online.target
+
+[Service]
+User=centro
+WorkingDirectory=/home/centro/app
+Environment=DISPLAY=:99
+# --proxy-headers: la IP y el https que ve el programa son los del visitante (solo se le cree a Caddy, en 127.0.0.1)
+ExecStart=/home/centro/app/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8765 --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

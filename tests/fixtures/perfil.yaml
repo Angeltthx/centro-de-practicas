@@ -1,0 +1,179 @@
+# Perfil inventado: las pruebas nunca leen los datos de una cuenta de verdad.
+personal:
+  nombre_completo: Ana María Pérez Gómez
+  nombres: Ana María
+  apellidos: Pérez Gómez
+  telefono: +57 300 000 0000
+  correo_personal: ana@ejemplo.com
+  correo_institucional: ana@universidad.edu.co
+  correo_postulaciones: ana@ejemplo.com
+  linkedin: https://www.linkedin.com/in/ejemplo
+  ciudad: Bogotá
+  departamento: Bogotá D.C.
+  pais: Colombia
+  autorizado_trabajar_colombia: true
+  salario_actual: null
+  codigo_postal: null
+  autorizado_trabajar_otros_paises: null
+  primer_apellido: Pérez
+  segundo_apellido: Gómez
+  tipo_documento: null
+  numero_documento: null
+  fecha_nacimiento: null
+  genero: null
+  estado_civil: null
+  direccion: null
+  ciudad_residencia: Bogotá
+  ciudad_nacimiento: null
+  discapacidad: null
+  puede_contrato_aprendizaje: true
+  ha_tenido_contrato_aprendizaje: null
+  aval_universidad: true
+  disponible_presencial: true
+  inicio_inmediato: true
+  licencia_conduccion: null
+  situacion_militar_definida: null
+educacion:
+  universidad: Universidad de Ejemplo
+  carrera: Ingeniería de Sistemas
+  semestre: 8
+  estado: En curso
+  inicio: 2022-01
+  grado_estimado: 2027-06
+  titulo: Ingeniero de Sistemas
+  promedio: 4.0
+  escala_promedio: 5.0
+  rango_promedio: 4.0 - 4.09
+  titulo_obtenido: false
+  tarjeta_profesional: false
+proyecto_grado:
+  nombre: Proyecto de ejemplo
+  descripcion_publica: una herramienta que revisa registros de seguridad
+  companero: null
+  director: null
+  fase: null
+habilidades:
+  tecnologias:
+  - Python
+  - Java
+  - SQL
+  ia_llm:
+  - API de modelos de lenguaje
+  ingles: B2
+  excel: Intermedio
+  sql: Sí, nivel intermedio
+banco_respuestas:
+  estudia_sistemas_o_afin: Sí
+  promedio: '4.0'
+  expectativa_salarial: '2500000'
+  experiencia_previa: null
+  anios_experiencia: null
+  ingles: B2
+  como_se_entero: null
+  ciudad: Bogotá
+  experiencia_ia_llm: null
+  experiencia_python: null
+experiencia:
+- empresa: Empresa Ejemplo
+  cargo: Desarrolladora de software
+  inicio: 2026-06
+  fin: null
+  profesional: true
+  logros:
+  - Desarrollo de módulos web
+  funciones: Desarrollo de módulos web
+busqueda:
+  duracion_meses: 6
+  jornada: Tiempo completo
+  inicio_opciones:
+  - Inmediato
+  inicio_preferido: Inmediato
+  inicio_fecha: null
+  aspiracion_salarial_cop: 2500000
+  salario_preferido_cop: 2500000
+  acepta_salario_minimo: true
+  prefiere_hibrido: true
+  zonas_preferidas: []
+  acepta_aprendiz_universitario: null
+  disponible_viajar: false
+  disponible_cambiar_residencia: false
+  ubicaciones:
+  - Bogotá
+  - Remoto
+  prioridades:
+  - area: ciberseguridad
+    peso: 1.0
+    palabras:
+    - ciberseguridad
+    - seguridad de la información
+    - seguridad informática
+    - security
+    - soc
+  - area: backend
+    peso: 0.8
+    palabras:
+    - backend
+    - desarrollo
+    - software
+    - python
+    - java
+  palabras_busqueda:
+  - practicante sistemas
+filtro_duro:
+  requiere_nit_rues: true
+  min_empleados_colombia: 50
+  pago_de_ley: true
+  max_experiencia_anios: 1
+  descartar_si:
+  - pide_titulo_obtenido
+  - pide_tarjeta_profesional
+  - solo_aprendiz_sena
+  - agencia_sin_nombre_empresa
+  - cobra_por_postularse
+  empresa_confidencial: aparte
+horario:
+  zona: America/Bogota
+  disponible:
+    lunes:
+    - 07-20
+    martes:
+    - 07-20
+    miercoles:
+    - 07-20
+    jueves:
+    - 07-20
+    viernes:
+    - 07-20
+    sabado:
+    - 08-13
+  margen_minutos: 30
+pendientes:
+- cv_pdf
+documentos:
+  cv: null
+  certificado_notas: null
+estilo_texto_libre: 'Español colombiano natural, que no suene a IA. Sin dos puntos,
+  sin guiones, sin puntos intermedios, solo comas y un punto final. Corto y concreto.
+  No inventar experiencia, certificaciones, años ni niveles.
+
+  '
+reglas_duras:
+- No responder nunca a direcciones noreply
+- No aceptar ofertas ni negociar salario por correo
+- No inventar datos que no estén en este perfil
+- Prueba técnica, oferta o solicitud de documentos van siempre a "Requiere tu atención"
+- Si una respuesta de formulario contradice el perfil (por ejemplo salario menor a
+  la aspiración), no responder y preguntar
+portales:
+  quitar_estudios: []
+  quitar_experiencias: []
+presentacion:
+  frase_valor: desarrollo software y me interesa la seguridad
+  guia_carta: null
+  cartas_fuertes: null
+  motivos_area: {}
+  resumen_portales: null
+  enfoque: null
+  titulo_portales: null
+  titulo_corto: Estudiante de Ingeniería de Sistemas
+  funciones_por_defecto: null

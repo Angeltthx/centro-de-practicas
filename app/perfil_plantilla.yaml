@@ -1,0 +1,148 @@
+# Perfil en blanco para una cuenta nueva (lo copia app/usuario.preparar a data/usuarios/<id>/profile.yaml).
+# Se llena desde el panel: Perfil y documentos. null = dato que falta.
+personal:
+  nombre_completo: null
+  nombres: null
+  apellidos: null
+  telefono: null
+  correo_personal: null
+  correo_institucional: null
+  correo_postulaciones: null
+  linkedin: null
+  ciudad: null
+  departamento: null
+  pais: null
+  autorizado_trabajar_colombia: null
+  salario_actual: null
+  codigo_postal: null
+  autorizado_trabajar_otros_paises: null
+  primer_apellido: null
+  segundo_apellido: null
+  tipo_documento: null
+  numero_documento: null
+  fecha_nacimiento: null
+  genero: null
+  estado_civil: null
+  direccion: null
+  ciudad_residencia: null
+  ciudad_nacimiento: null
+  discapacidad: null
+  puede_contrato_aprendizaje: null
+  ha_tenido_contrato_aprendizaje: null
+  aval_universidad: null
+  disponible_presencial: null
+  inicio_inmediato: null
+  licencia_conduccion: null
+  situacion_militar_definida: null
+educacion:
+  universidad: null
+  carrera: null
+  semestre: null
+  estado: null
+  inicio: null
+  grado_estimado: null
+  titulo: null
+  promedio: null
+  escala_promedio: null
+  rango_promedio: null
+  titulo_obtenido: null
+  tarjeta_profesional: null
+proyecto_grado:
+  nombre: null
+  descripcion_publica: null
+  companero: null
+  director: null
+  fase: null
+habilidades:
+  tecnologias: []
+  ia_llm: []
+  ingles: null
+  excel: null
+  sql: null
+banco_respuestas:
+  estudia_sistemas_o_afin: null
+  promedio: null
+  expectativa_salarial: null
+  experiencia_previa: null
+  anios_experiencia: null
+  ingles: null
+  como_se_entero: null
+  ciudad: null
+  experiencia_ia_llm: null
+  experiencia_python: null
+experiencia: []
+busqueda:
+  duracion_meses: 6
+  jornada: Tiempo completo
+  inicio_opciones: []
+  inicio_preferido: null
+  inicio_fecha: null
+  aspiracion_salarial_cop: null
+  salario_preferido_cop: null
+  acepta_salario_minimo: true
+  prefiere_hibrido: null
+  zonas_preferidas: []
+  acepta_aprendiz_universitario: null
+  disponible_viajar: null
+  disponible_cambiar_residencia: null
+  ubicaciones: []
+  prioridades: []
+  palabras_busqueda: []
+filtro_duro:
+  requiere_nit_rues: true
+  min_empleados_colombia: 50
+  pago_de_ley: true
+  max_experiencia_anios: 1
+  descartar_si:
+  - pide_titulo_obtenido
+  - pide_tarjeta_profesional
+  - solo_aprendiz_sena
+  - agencia_sin_nombre_empresa
+  - cobra_por_postularse
+  empresa_confidencial: aparte
+horario:
+  zona: America/Bogota
+  disponible:
+    lunes:
+    - 07-20
+    martes:
+    - 07-20
+    miercoles:
+    - 07-20
+    jueves:
+    - 07-20
+    viernes:
+    - 07-20
+    sabado:
+    - 08-13
+  margen_minutos: 30
+pendientes:
+- cv_pdf
+documentos:
+  cv: null
+  certificado_notas: null
+estilo_texto_libre: 'Español colombiano natural, que no suene a IA. Sin dos puntos,
+  sin guiones, sin puntos intermedios, solo comas y un punto final. Corto y concreto.
+  No inventar experiencia, certificaciones, años ni niveles.
+
+  '
+reglas_duras:
+- No responder nunca a direcciones noreply
+- No aceptar ofertas ni negociar salario por correo
+- No inventar datos que no estén en este perfil
+- Prueba técnica, oferta o solicitud de documentos van siempre a "Requiere tu atención"
+- Si una respuesta de formulario contradice el perfil (por ejemplo salario menor a
+  la aspiración), no responder y preguntar
+portales:
+  quitar_estudios: []
+  quitar_experiencias: []
+presentacion:
+  frase_valor: null
+  guia_carta: null
+  cartas_fuertes: null
+  motivos_area: {}
+  resumen_portales: null
+  enfoque: null
+  titulo_portales: null
+  titulo_corto: null
+  funciones_por_defecto: null

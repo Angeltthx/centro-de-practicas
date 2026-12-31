@@ -1,0 +1,48 @@
+{
+ "archivo": "CV_Ejemplo",
+ "cuerpo": "<body><h1>{{rol}}</h1>{{stats}}<p>{{perfil}}</p><ul>{{logros}}</ul>{{proyectos}}<dl>{{stack}}</dl>{{certs}}</body></html>",
+ "logros": {
+  "web": "Desarrollo web"
+ },
+ "proyectos": {
+  "uno": "<p>Proyecto</p>"
+ },
+ "stack": {
+  "l": [
+   "LENGUAJES",
+   "Python"
+  ]
+ },
+ "certs": {
+  "c": "<p>Curso</p>"
+ },
+ "variantes": {
+  "desarrollo": {
+   "nombre": "Desarrollo",
+   "enfoque": "Para prácticas de desarrollo",
+   "palabras": [
+    "software"
+   ],
+   "rol": "DESARROLLO",
+   "stats": [
+    [
+     "Uno",
+     "dos"
+    ]
+   ],
+   "perfil": "Estudio <b>ingeniería</b> y construyo software de punta a punta, del modelo de datos al despliegue.",
+   "logros": [
+    "web"
+   ],
+   "proyectos": [
+    "uno"
+   ],
+   "stack": [
+    "l"
+   ],
+   "certs": [
+    "c"
+   ]
+  }
+ }
+}

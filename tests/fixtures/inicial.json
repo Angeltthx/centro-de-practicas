@@ -1,0 +1,48 @@
+{
+ "postulaciones": [
+  [
+   "Alfa Tech",
+   "Desarrollador junior",
+   "linkedin",
+   null,
+   "enviada",
+   "2026-11-13T00:55:00",
+   null
+  ],
+  [
+   "Beta Pagos",
+   "Security Intern",
+   "greenhouse",
+   null,
+   "rechazada",
+   "2026-11-13T00:00:00",
+   "Vacante llena"
+  ],
+  [
+   "Gama Red",
+   "Practicante de Seguridad de la Información",
+   "pandape",
+   null,
+   "enviada",
+   "2026-11-13T01:13:00",
+   null
+  ],
+  [
+   "Gama Red",
+   "Practicante de Proyectos de TI",
+   "pandape",
+   null,
+   "enviada",
+   "2026-10-03T00:00:00",
+   null
+  ]
+ ],
+ "empresas": [
+  [
+   "Beta Pagos",
+   "BETA PAGOS COLOMBIA SAS",
+   "900000000-1",
+   null
+  ]
+ ]
+}

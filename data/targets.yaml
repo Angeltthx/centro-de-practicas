@@ -1,0 +1,35 @@
+# Empresas con tablero de empleo público consultable directamente.
+# Agrega aquí las que descubras. El programa filtra solo vacantes de Colombia, LatAm o remotas.
+greenhouse: [sezzle]
+lever: []
+ashby: []
+
+# Empresas que se rastrean por su portal propio (navegador). ats: workday | successfactors |
+# oracle | magneto | pandape | propio. El seguimiento de postulaciones usa esta lista.
+portales:
+  - empresa: Bancolombia
+    ats: propio
+    url: https://www.bancolombia.com/acerca-de/trabajo-con-nosotros
+  - empresa: Davivienda
+    ats: magneto
+    url: https://www.magneto365.com/co/empresas/davivienda/empleos
+  - empresa: EY
+    ats: successfactors
+    url: https://careers.ey.com/ey/search/?q=practicante&locationsearch=Bogota
+  - empresa: Enel
+    ats: successfactors
+    url: https://jobs.enel.com/es_ES/careers
+  - empresa: Accenture
+    ats: propio
+    url: https://www.accenture.com/co-es/careers/jobsearch?jk=practicante
+  - empresa: Oracle
+    ats: oracle
+    url: https://careers.oracle.com/jobs/#en/sites/jobsearch/requisitions?keyword=intern&location=Colombia
+  - empresa: Redeban
+    ats: pandape
+    url: https://redeban.pandape.computrabajo.com
+
+# Agencias o intermediarios: se descartan si no nombran a la empresa que contrata
+agencias: [adecco, manpower, randstad, activos s.a.s, temporales, eficacia, listos s.a.s, serdan,
+  american staff, michael page, hays, kelly services, gi group, nexarte, mision empresarial,
+  agencia de empleo, servicio de empleo, bolsa de empleo, agencia de gestion y colocacion]

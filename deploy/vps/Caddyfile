@@ -1,0 +1,15 @@
+# Caddy pone HTTPS solo y le pasa las peticiones al programa, que escucha únicamente en el servidor.
+__DOMINIO__ {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8765
+	request_body {
+		max_size 25MB
+	}
+	header -Server
+	log {
+		output file /var/log/caddy/centro.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}

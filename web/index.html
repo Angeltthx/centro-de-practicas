@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Centro de prácticas</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <meta name="theme-color" content="#1e2a6b">
+  <link rel="stylesheet" href="/static/styles.css?v=28">
+</head>
+<body class="sin-sesion">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></symbol>
+      <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6l2.5-8Z"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+      <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M21.5 2.5 11 13"/><path d="m21.5 2.5-7 19-3.5-8.5-8.5-3.5 19-7Z"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 3h7v7M21 3l-9 9"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z"/><path d="M14 3v6h6"/></symbol>
+      <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 4H6l4-4-1-6Z"/><path d="M12 13v8"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.3 7.5 9.5 4.3-1.2 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18H7Z"/></symbol>
+      <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.5-1.5a4 4 0 0 0-5-5l3 3-2 2-3-3Z"/></symbol>
+      <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+      <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></symbol>
+    </defs>
+  </svg>
+
+  <div id="auth" class="auth" hidden>
+    <div class="auth-card">
+      <div class="auth-brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18 9.5 12.5l3.5 3.5L20 9"/><path d="M15 9h5v5"/></svg></span>
+        <span>Centro de prácticas</span></div>
+      <h1 id="auth-titulo">Entrar</h1>
+      <p id="auth-sub" class="muted"></p>
+      <form id="auth-form" onsubmit="authEnviar(event)" novalidate>
+        <div class="field" id="auth-f-nombre" hidden><label for="auth-nombre">Nombre</label>
+          <input id="auth-nombre" name="nombre" autocomplete="name"></div>
+        <div class="field" id="auth-f-correo"><label for="auth-correo">Correo</label>
+          <input id="auth-correo" name="correo" type="email" autocomplete="username" required></div>
+        <div class="field" id="auth-f-clave"><label for="auth-clave" id="auth-l-clave">Contraseña</label>
+          <input id="auth-clave" name="clave" type="password" autocomplete="current-password" required></div>
+        <div class="field" id="auth-f-clave2" hidden><label for="auth-clave2">Repite la contraseña</label>
+          <input id="auth-clave2" name="clave2" type="password" autocomplete="new-password"></div>
+        <div class="field" id="auth-f-codigo" hidden><label for="auth-codigo">Código de invitación</label>
+          <input id="auth-codigo" name="codigo" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX"></div>
+        <p id="auth-error" class="auth-error" role="alert" hidden></p>
+        <button id="auth-ok" class="btn primary auth-ok" type="submit">Entrar</button>
+      </form>
+      <button id="auth-olvide" class="auth-link" type="button" onclick="mostrarEntrada('recuperar')" hidden>¿Olvidaste tu contraseña?</button>
+      <button id="auth-cambiar" class="auth-link" type="button" onclick="authCambiar()" hidden></button>
+    </div>
+  </div>
+
+  <header class="top">
+    <div class="top-in">
+      <a class="brand" href="#" onclick="openTab('urgente');return false" aria-label="Centro de prácticas, inicio">
+        <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18 9.5 12.5l3.5 3.5L20 9"/><path d="M15 9h5v5"/></svg></span>
+        <span>Centro de prácticas</span>
+      </a>
+      <nav class="tabs" id="tabs" aria-label="Secciones">
+        <button data-tab="urgente" class="active"><svg class="i"><use href="#i-home"/></svg>Inicio<b id="n-urgente"></b></button>
+        <button data-tab="agenda"><svg class="i"><use href="#i-calendar"/></svg>Agenda<b id="n-agenda"></b></button>
+        <button data-tab="cola"><svg class="i"><use href="#i-layers"/></svg>Vacantes<b id="n-cola" class="soft"></b></button>
+        <button data-tab="postulaciones"><svg class="i"><use href="#i-briefcase"/></svg>Postulaciones</button>
+        <button data-tab="piloto"><svg class="i"><use href="#i-sparkle"/></svg>Piloto</button>
+        <button data-tab="bandeja"><svg class="i"><use href="#i-inbox"/></svg>Bandeja</button>
+        <button data-tab="preguntas"><svg class="i"><use href="#i-help"/></svg>Preguntas<b id="n-preguntas" class="warn"></b></button>
+        <button data-tab="sistema"><svg class="i"><use href="#i-gear"/></svg>Sistema</button>
+      </nav>
+      <div class="top-right">
+        <button class="connpill" id="connpill" hidden onclick="verConexiones()"></button>
+        <span class="running" id="running" hidden><span class="pulse" aria-hidden="true"></span><span id="running-txt"></span></span>
+        <div class="me">
+          <button id="me-btn" class="me-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Tu cuenta" onclick="menuCuenta(event)">
+            <span class="av av-me" id="me-ini">··</span><b id="me-alert" class="me-alert" hidden title="Faltan datos en tu perfil">!</b></button>
+          <div id="me-menu" class="me-menu" role="menu" hidden>
+            <div class="me-h"><b id="me-nombre"></b><span class="muted" id="me-correo">Tu cuenta</span></div>
+            <button role="menuitem" onclick="abrirPerfil()"><svg class="i"><use href="#i-user"/></svg>Perfil y documentos<b id="me-alert2" class="me-alert in" hidden>!</b></button>
+            <button role="menuitem" onclick="misSesiones()"><svg class="i"><use href="#i-shield"/></svg>Seguridad y sesiones</button>
+            <button role="menuitem" id="me-admin" hidden onclick="administrar()"><svg class="i"><use href="#i-gear"/></svg>Administrar cuentas</button>
+            <button role="menuitem" id="me-invitar" hidden onclick="invitar()"><svg class="i"><use href="#i-plus"/></svg>Invitar a alguien</button>
+            <button role="menuitem" onclick="cerrarSesion()"><svg class="i"><use href="#i-external"/></svg>Cerrar sesión</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="urgente" class="tab active"></section>
+    <section id="agenda" class="tab"></section>
+    <section id="cola" class="tab"></section>
+    <section id="postulaciones" class="tab"></section>
+    <section id="piloto" class="tab"></section>
+    <section id="bandeja" class="tab"></section>
+    <section id="perfil" class="tab"></section>
+    <section id="preguntas" class="tab"></section>
+    <section id="sistema" class="tab"></section>
+  </main>
+
+  <dialog id="modal">
+    <form method="dialog" class="modal-close"><button class="icon-btn" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button></form>
+    <div id="modal-body"></div>
+  </dialog>
+  <dialog id="reauth" class="reauth" aria-labelledby="reauth-t">
+    <form id="reauth-f" novalidate>
+      <h3 id="reauth-t">Confirma que eres tú</h3>
+      <p class="s muted">Para hacer esto te pido tu contraseña otra vez. Vale por 10 minutos en este navegador.</p>
+      <div class="field mt"><label for="reauth-clave">Contraseña</label>
+        <input id="reauth-clave" type="password" autocomplete="current-password" required></div>
+      <div id="reauth-err" class="auth-err" role="alert"></div>
+      <div class="acts" style="margin-top:14px"><span style="flex:1"></span>
+        <button type="button" class="btn" id="reauth-no">Cancelar</button>
+        <button class="btn primary" id="reauth-ok">Confirmar</button></div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="/static/demo.js?v=3"></script>
+  <script src="/static/vistas.js?v=2"></script>
+  <script src="/static/app.js?v=38"></script>
+</body>
+</html>
