@@ -48,6 +48,17 @@ INFO = {
                  "Toca <b>Conectar</b> y pega tu clave de API de DeepSeek."),
 }
 
+def _elempleo_listo(p) -> bool:
+    """¿Ya entró? Vale la hoja de vida o «Mi home de usuario», que es donde elempleo deja a la persona cuando
+    entra después de recuperar la contraseña."""
+    u = urlparse(p.url)
+    if u.netloc != "www.elempleo.com" or re.search(r"login|ingreso|registro|iniciar-sesion|contrasena", u.path, re.I):
+        return False
+    if re.match(r"/co/homeusuario\b", u.path, re.I):
+        return True
+    return "hoja-de-vida" in u.path and "Última modificación" in p.inner_text("body")
+
+
 # Conexiones que se hacen abriendo una ventana para iniciar sesión: perfil del navegador, página, detector
 VENTANA = {
     "outlook": ("outlook", "https://outlook.office.com/mail/",
@@ -60,9 +71,7 @@ VENTANA = {
                      lambda p: urlparse(p.url).netloc == "candidato.co.computrabajo.com"
                      and "acceso" not in urlparse(p.url).path),
     "elempleo": ("portal-elempleo-www.elempleo.com", "https://www.elempleo.com/co/hoja-de-vida",
-                 lambda p: urlparse(p.url).netloc == "www.elempleo.com" and "hoja-de-vida" in p.url
-                 and not re.search(r"login|ingreso|registro", p.url, re.I)
-                 and "Última modificación" in p.inner_text("body")),
+                 lambda p: _elempleo_listo(p)),
 }
 _CONECTANDO: dict[int, set[str]] = {}     # por usuario
 
@@ -299,7 +308,7 @@ def _computrabajo() -> tuple[str, str]:
 def _elempleo() -> tuple[str, str]:
     def chk(p):
         t = p.inner_text("body")
-        if "login" in p.url.lower() or "ingreso" in p.url.lower() or "Iniciar sesión" in t[:3000] and "Cuenta" not in t[:3000]:
+        if re.search(r"login|ingreso|iniciar-sesion", p.url, re.I) or "Iniciar sesión" in t[:3000] and "Cuenta" not in t[:3000]:
             return False, "La sesión venció: elempleo pide iniciar sesión"
         m = re.search(r"(\d{1,3})\s*%\s*\n?\s*Última modificación", t)
         return True, f"Sesión activa{f', hoja de vida al {m.group(1)} %' if m else ''}"

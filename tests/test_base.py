@@ -37,3 +37,14 @@ def test_seed_idempotente():
         first = seed(s)
         assert seed(s) == 0
         assert len(s.exec(select(Application)).all()) == first == 4
+
+
+def test_elempleo_reconoce_la_sesion_en_cualquier_pagina_propia():
+    from types import SimpleNamespace as P
+    from app.connections import _elempleo_listo
+    pag = lambda ruta, texto="": P(url="https://www.elempleo.com/co/" + ruta, inner_text=lambda _: texto)  # noqa: E731
+    assert _elempleo_listo(pag("homeusuario/"))                       # tras recuperar la contraseña llega aquí
+    assert _elempleo_listo(pag("hoja-de-vida", "85 % Última modificación"))
+    for ruta in ("iniciar-sesion", "iniciar-sesion?returnUrl=/co/homeusuario", "recuperar-contrasena", "cambiar-contrasena/x",
+                 "registro-hoja-de-vida/", "hoja-de-vida", "ofertas-trabajo/x"):
+        assert not _elempleo_listo(pag(ruta)), ruta
