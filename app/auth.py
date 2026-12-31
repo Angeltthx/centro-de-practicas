@@ -135,6 +135,10 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def huella(token: Optional[str]) -> str:
+    return _hash_token(token) if token else ""
+
+
 def normalizar_correo(correo: str) -> str:
     return (correo or "").strip().lower()
 
@@ -384,6 +388,12 @@ def _dispositivo(agente: str) -> str:
     so = next((n for k, n in (("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"),
                               ("Mac OS", "Mac"), ("Linux", "Linux")) if k in a), "")
     return f"{nav} en {so}" if so else nav
+
+
+def huellas(usuario_id: int) -> set[str]:
+    """Las sesiones abiertas, para saber cuáles se cerraron y callar sus aparatos (app/notificaciones.py)."""
+    with Session(engine()) as s:
+        return set(s.exec(select(Sesion.token_hash).where(Sesion.usuario_id == usuario_id)).all())
 
 
 def sesiones(usuario_id: int, token_actual: Optional[str]) -> list[dict]:

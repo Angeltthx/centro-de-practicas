@@ -219,6 +219,18 @@ def _publicar_linkedin(solo_revisar: bool = False) -> None:
                 log.exception("Publicar en LinkedIn, usuario %s", uid)
 
 
+def _notificar_todos() -> None:
+    """Avisos al celular. No queda en TaskRun: corre cada tres minutos."""
+    from app import notificaciones
+    for uid in usuarios_activos():
+        with usuario.como(uid):
+            try:
+                with Session(engine()) as s:
+                    notificaciones.revisar(s)
+            except Exception:  # noqa: BLE001
+                log.exception("Notificaciones, usuario %s", uid)
+
+
 def _jornada_de(uid: int) -> None:
     with usuario.como(uid):
         ok, por_que = puede_correr("jornada")
@@ -320,6 +332,8 @@ def start_scheduler() -> BackgroundScheduler:
     _publicar_linkedin(solo_revisar=True)
     sch.add_job(_publicar_linkedin, "interval", minutes=2, id="linkedin_publicar",
                 next_run_time=ahora + timedelta(seconds=40))
+    sch.add_job(_notificar_todos, "interval", minutes=3, id="notificaciones", next_run_time=ahora + timedelta(seconds=90),
+                misfire_grace_time=120)
     # Revisa que cada sesión siga viva; la primera, un minuto después de arrancar
     sch.add_job(_para_todos, "interval", hours=3, args=["conexiones"], id="conexiones",
                 next_run_time=ahora + timedelta(minutes=1))

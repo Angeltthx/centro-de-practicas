@@ -385,7 +385,7 @@ loaders.urgente = async () => {
       <button class="btn" data-task="buscar">${ic("search")}Buscar vacantes</button>
       <button class="btn" data-task="estados">${ic("refresh")}Revisar estados</button>
     </div></div>`;
-  h += pasosPanel(pp);
+  h += pasosPanel(pp) + avisosFranja();
 
   h += `<div class="kpis">
     <div class="kpi coral click" role="button" tabindex="0" onclick="kpiAtencion()" title="Ver qué espera por ti"><div class="k-top"><span class="k-l">Requieren tu atención</span><span class="k-ic">${ic("bell")}</span></div>
@@ -1808,6 +1808,7 @@ async function authEnviar(ev) {
 }
 async function cerrarSesion() {
   $("#me-menu").hidden = true;
+  await avisosApagarAqui();
   try { await api("/auth/salir", { method: "POST" }); } catch {}
   mostrarPortada();
 }
@@ -1984,6 +1985,7 @@ const admCerrar = (id) => admAccion(() => api(`/admin/usuarios/${id}/cerrar-sesi
 const admLimiteDef = (v) => admAccion(() => api("/admin/ajustes", { method: "PUT", body: { ia_limite_diario: Number(v) } }), "Límite guardado");
 
 function seccionInicial() {
+  if (/^#correo-\d+$/.test(location.hash)) return "urgente";          // llegó desde un aviso: avisosArrancar abre el correo
   let s = "urgente"; try { s = location.hash.slice(1) || localStorage.getItem("tab") || "urgente"; } catch {}
   return loaders[s] ? s : "urgente";
 }
@@ -2004,7 +2006,7 @@ function entrarAlPanel(u) {
   try { localStorage.setItem("con-sesion", "1"); } catch {}
   if (_arrancado) return refresh();
   _arrancado = true;
-  openTab(seccionInicial());
+  openTab(seccionInicial()); avisosArrancar();
   if (!window.DEMO_API) api("/primeros-pasos").then((pp) => {
     const llave = `asistente-visto-${u.id}`;
     if (!pp.pasos[0].hecho && !sessionStorage.getItem(llave)) { sessionStorage.setItem(llave, "1"); asistente("datos"); }

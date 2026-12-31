@@ -2,15 +2,17 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <title>Centro de prácticas</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <link rel="manifest" href="/static/manifest.webmanifest">
-  <meta name="theme-color" content="#1e2a6b">
-  <link rel="stylesheet" href="/static/styles.css?v=39">
+  <meta name="theme-color" content="#0b1222">
+  <meta name="apple-mobile-web-app-title" content="Prácticas">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="stylesheet" href="/static/styles.css?v=40">
   <link rel="stylesheet" href="/static/portada.css?v=1">
 </head>
 <body class="sin-sesion">
@@ -183,6 +185,7 @@
           <div id="me-menu" class="me-menu" role="menu" hidden>
             <div class="me-h"><b id="me-nombre"></b><span class="muted" id="me-correo">Tu cuenta</span></div>
             <button role="menuitem" onclick="abrirPerfil()"><svg class="i"><use href="#i-user"/></svg>Perfil y documentos<b id="me-alert2" class="me-alert in" hidden>!</b></button>
+            <button role="menuitem" onclick="misAvisos()"><svg class="i"><use href="#i-bell"/></svg>Notificaciones</button>
             <button role="menuitem" onclick="misSesiones()"><svg class="i"><use href="#i-shield"/></svg>Seguridad y sesiones</button>
             <button role="menuitem" id="me-admin" hidden onclick="administrar()"><svg class="i"><use href="#i-gear"/></svg>Administrar cuentas</button>
             <button role="menuitem" id="me-sistema" hidden onclick="$('#me-menu').hidden=true;openTab('sistema')"><svg class="i"><use href="#i-refresh"/></svg>Sistema y tareas</button>
@@ -225,10 +228,11 @@
     </form>
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
-  <script src="/static/demo.js?v=9"></script>
+  <script src="/static/demo.js?v=10"></script>
   <script src="/static/vistas.js?v=2"></script>
   <script src="/static/siluetas.js?v=5"></script>
   <script src="/static/linkedin.js?v=10"></script>
-  <script src="/static/app.js?v=49"></script>
+  <script src="/static/avisos.js?v=1"></script>
+  <script src="/static/app.js?v=50"></script>
 </body>
 </html>

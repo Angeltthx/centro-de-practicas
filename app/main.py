@@ -78,6 +78,12 @@ async def no_cache(request, call_next):
     return resp
 
 
+@app.get("/sw.js")
+def service_worker():
+    """Va en la raíz: solo así puede recibir los avisos y atender todo el panel."""
+    return FileResponse(WEB / "sw.js", media_type="text/javascript")
+
+
 @app.get("/favicon.ico")
 def favicon():
     return FileResponse(WEB / "favicon.ico")
@@ -217,16 +223,27 @@ def auth_recuperar(request: Request, body: dict = Body(...)):
 
 @app.post("/api/auth/restablecer")
 def auth_restablecer(request: Request, body: dict = Body(...)):
+    from app import notificaciones
     try:
         u = auth.restablecer(body.get("token", ""), body.get("clave", ""))
     except auth.AuthError as e:
         raise HTTPException(e.status, e.msg) from None
+    notificaciones.baja_todos(u.id)
     return _entrar(request, u)          # entra de una con la contraseña nueva (las demás sesiones quedaron cerradas)
+
+
+def _callando(uid: int, fn):
+    """Corre algo que cierra sesiones y les quita los avisos a los aparatos de las que se cerraron."""
+    from app import notificaciones
+    antes = auth.huellas(uid)
+    r = fn()
+    notificaciones.baja_sesiones(uid, antes - auth.huellas(uid))
+    return r
 
 
 @app.post("/api/auth/salir")
 def auth_salir(request: Request):
-    auth.cerrar_sesion(request.cookies.get(auth.COOKIE))
+    _callando(request.state.usuario.id, lambda: auth.cerrar_sesion(request.cookies.get(auth.COOKIE)))
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(auth.COOKIE, path="/")
     return resp
@@ -255,7 +272,7 @@ def auth_sesiones(request: Request):
 @app.delete("/api/auth/sesiones/{sid}")
 def auth_sesion_cerrar(request: Request, sid: int):
     _confirmado(request)
-    if not auth.cerrar_sesion_id(request.state.usuario.id, sid):
+    if not _callando(request.state.usuario.id, lambda: auth.cerrar_sesion_id(request.state.usuario.id, sid)):
         raise HTTPException(404, "Esa sesión ya no existe")
     return {"ok": True}
 
@@ -263,14 +280,14 @@ def auth_sesion_cerrar(request: Request, sid: int):
 @app.post("/api/auth/sesiones/cerrar-otras")
 def auth_cerrar_otras(request: Request):
     _confirmado(request)
-    return {"cerradas": auth.cerrar_todas(request.state.usuario.id, salvo_token=request.cookies.get(auth.COOKIE))}
+    return {"cerradas": _callando(request.state.usuario.id, lambda: auth.cerrar_todas(request.state.usuario.id, salvo_token=request.cookies.get(auth.COOKIE)))}
 
 
 @app.post("/api/auth/clave")
 def auth_cambiar_clave(request: Request, body: dict = Body(...)):
     _confirmado(request)
     try:
-        n = auth.cambiar_mi_clave(request.state.usuario.id, body.get("nueva", ""), request.cookies.get(auth.COOKIE))
+        n = _callando(request.state.usuario.id, lambda: auth.cambiar_mi_clave(request.state.usuario.id, body.get("nueva", ""), request.cookies.get(auth.COOKIE)))
     except auth.AuthError as e:
         raise HTTPException(e.status, e.msg) from None
     return {"cerradas": n}
@@ -317,7 +334,7 @@ def admin_cerrar_sesiones(request: Request, uid: int):
     _solo_admin(request)
     _confirmado(request)
     salvo = request.cookies.get(auth.COOKIE) if uid == request.state.usuario.id else None
-    return {"cerradas": auth.cerrar_todas(uid, salvo_token=salvo)}
+    return {"cerradas": _callando(uid, lambda: auth.cerrar_todas(uid, salvo_token=salvo))}
 
 
 @app.put("/api/admin/ajustes")
@@ -1007,6 +1024,49 @@ def metricas(s: Session = Depends(get_session)):
         "vacantes_por_filtro": dict(Counter(j.filter_status for j in jobs)),
     }
 
+
+
+# ---------- Notificaciones al celular ----------
+@app.get("/api/notificaciones")
+def notificaciones_ver(s: Session = Depends(get_session)):
+    from app import notificaciones
+    return notificaciones.panel(s)
+
+
+@app.post("/api/notificaciones/aparatos")
+def notificaciones_activar(request: Request, body: dict = Body(...), s: Session = Depends(get_session)):
+    from app import notificaciones
+    try:
+        d = notificaciones.agregar(s, body.get("suscripcion") or {}, str(body.get("nombre") or ""), auth.huella(request.cookies.get(auth.COOKIE)))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    return {"id": d.id}
+
+
+@app.delete("/api/notificaciones/aparatos/{did}")
+def notificaciones_quitar(did: int, s: Session = Depends(get_session)):
+    from app import notificaciones
+    if not notificaciones.quitar(s, notificaciones.Dispositivo.id == did):
+        raise HTTPException(404)
+    return {"ok": True}
+
+
+@app.put("/api/notificaciones/ajustes")
+def notificaciones_ajustes(body: dict = Body(...)):
+    from app import notificaciones
+    try:
+        return notificaciones.guardar_ajustes(body)
+    except (TypeError, ValueError) as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@app.post("/api/notificaciones/probar")
+def notificaciones_probar(s: Session = Depends(get_session)):
+    from app import notificaciones
+    n = notificaciones.avisar(s, notificaciones.Aviso("prueba-de-aviso", "", "Las notificaciones funcionan", "Así te va a llegar lo importante"))
+    if not n:
+        raise HTTPException(502, "No pude mandarla. Revisa el internet o activa los avisos otra vez")
+    return {"enviadas": n}
 
 
 # ---------- Pruebas que mandan las empresas ----------

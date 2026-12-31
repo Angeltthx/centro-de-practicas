@@ -1,13 +1,18 @@
 {
+  "id": "/",
   "name": "Centro de prácticas",
   "short_name": "Prácticas",
+  "description": "Tus postulaciones, pruebas y entrevistas en un solo lugar",
+  "lang": "es",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0b1230",
-  "theme_color": "#1e2a6b",
+  "background_color": "#0b1222",
+  "theme_color": "#0b1222",
   "icons": [
     {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
     {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/static/icon-lleno-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
     {"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"}
   ]
 }

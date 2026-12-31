@@ -3,11 +3,12 @@ import shutil
 from pathlib import Path
 
 import pytest
+from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
 os.environ.setdefault("CP_NO_SCHEDULER", "1")
 
-from app import db, llm, profile, usuario, vault  # noqa: E402
+from app import auth, db, llm, notificaciones, profile, usuario, vault  # noqa: E402, F401  (notificaciones registra sus tablas)
 
 
 EJEMPLO = Path(__file__).parent / "fixtures"            # datos inventados: nunca los de una cuenta de verdad
@@ -37,6 +38,15 @@ def session():
     SQLModel.metadata.create_all(eng)
     with Session(eng) as s:
         yield s
+
+
+@pytest.fixture(autouse=True)
+def cuentas_en_memoria(monkeypatch):
+    """Ninguna prueba abre data/central.db, la base de cuentas de verdad."""
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    monkeypatch.setattr(auth, "_engine", eng)
+    auth.usar_engine(eng)
+    yield eng
 
 
 @pytest.fixture(autouse=True)

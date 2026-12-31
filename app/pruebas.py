@@ -216,7 +216,7 @@ def revisar_todas(session: Session) -> int:
 # ---------- recordatorios (notificación de Windows) ----------
 def _notificar(titulo: str, texto: str) -> None:
     """Notificación nativa de Windows (sin instalar nada). Solo para el dueño del PC: a los demás usuarios no les
-    sirve un aviso en este computador (les llegará al celular en la fase 5)."""
+    sirve un aviso en este computador (tienen los del celular: app/notificaciones.py)."""
     from app import usuario
     if not usuario.es_dueno():
         return
@@ -239,6 +239,8 @@ def recordatorios(session: Session, ahora: Optional[datetime] = None) -> list[st
     """Cada hora: 2 días antes, 1 día antes y el mismo día (y si se venció sin marcarla). Sin fecha: una vez al día."""
     ahora = ahora or datetime.now()
     enviados = []
+    from app import notificaciones
+    al_celular = notificaciones.hay_aparatos(session)          # con avisos activados salen por ahí, no dos veces
     for g in grupos(session):
         p = next((x for x in g if x.fecha_limite), g[0])
         hechos = {a for x in g for a in json.loads(x.avisos or "[]")}
@@ -258,7 +260,8 @@ def recordatorios(session: Session, ahora: Optional[datetime] = None) -> list[st
             if ahora.hour >= 9:
                 aviso = (clave, f"Prueba pendiente: {p.empresa}", "No tiene fecha límite, pero mejor hacerla pronto.")
         if aviso and aviso[0] not in hechos:
-            _notificar(aviso[1], aviso[2])
+            if not al_celular:
+                _notificar(aviso[1], aviso[2])
             hechos.add(aviso[0])
             p.avisos = json.dumps(sorted(hechos))
             session.add(p)

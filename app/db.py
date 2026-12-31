@@ -42,7 +42,7 @@ def olvidar(uid: int | None = None) -> None:
 
 
 def _preparar(eng) -> None:
-    from app import linkedin, personas, pruebas  # noqa: F401  (registran sus tablas)
+    from app import linkedin, notificaciones, personas, pruebas  # noqa: F401  (registran sus tablas)
     SQLModel.metadata.create_all(eng)
     _add_missing_columns(eng)
 

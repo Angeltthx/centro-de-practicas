@@ -964,3 +964,49 @@ dialog.reauth h3 { font-size: 18px; margin: 0 0 4px; }
 .li-env div { flex: 1; min-width: 0; }
 .li-env a { font-weight: 600; color: var(--ink); }
 .li-env span:not(.li-cara) { display: block; font-size: 12.5px; color: var(--muted); }
+
+/* ---------- Notificaciones ---------- */
+.av-h { margin: 24px 0 10px; font: 600 14.5px var(--font-d); }
+.av-estado { display: flex; gap: 14px; margin-top: 14px; padding: 16px; border-radius: 12px; background: var(--panel-2); }
+.av-estado > .i { width: 22px; height: 22px; color: var(--accent-2); margin-top: 1px; }
+.av-estado.ok > .i { color: var(--green); }
+.av-estado p { margin: 3px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.av-estado .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.av-tipos label { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.av-tipos label:first-child { border-top: 0; padding-top: 0; }
+.av-tipos span { flex: 1; min-width: 0; }
+.av-tipos b { font-weight: 600; font-size: 14px; }
+.av-tipos small { display: block; font-size: 12.5px; color: var(--ink-2); }
+input.av-sw[type="checkbox"] { appearance: none; flex: none; width: 44px; height: 26px; margin: 0; padding: 0; border-radius: 99px; background: var(--bg-2); border: 1px solid var(--muted); cursor: pointer; position: relative; transition: background .2s, border-color .2s; }
+input.av-sw::after { content: ""; position: absolute; inset: 4px auto 4px 4px; width: 16px; border-radius: 50%; background: var(--ink-2); transition: transform .2s cubic-bezier(.16, 1, .3, 1), background .2s; }
+input.av-sw:checked { background: var(--green-bg); border-color: var(--green); }
+input.av-sw:checked::after { transform: translateX(18px); background: var(--green); }
+.av-horas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+.av-ult { list-style: none; margin: 0; padding: 0; }
+.av-ult li { display: grid; gap: 1px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.av-ult li:first-child { border-top: 0; padding-top: 0; }
+.av-ult span { color: var(--ink-2); } .av-ult small { color: var(--muted); font-size: 12px; }
+.av-franja { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 12px 8px 12px 14px; border-radius: var(--r); background: var(--panel-2); border: 1px solid var(--line-2); }
+.av-franja > .i { color: var(--accent-2); }
+.av-franja > div { flex: 1; min-width: 0; }
+.av-franja p { margin: 1px 0 0; font-size: 12.5px; color: var(--ink-2); }
+
+/* ---------- Como app en el celular: menú abajo, al alcance del pulgar, y lo tuyo antes que los números ---------- */
+@media (max-width: 720px) {
+  .top { background: var(--bg-2); backdrop-filter: none; padding-top: env(safe-area-inset-top); }
+  .tabs { position: fixed; z-index: 12; left: 0; right: 0; bottom: 0; height: calc(60px + env(safe-area-inset-bottom)); padding: 0 4px env(safe-area-inset-bottom);
+    background: var(--bg-2); border-top: 1px solid var(--line-2); }
+  .tabs button.active::after { top: -1px; bottom: auto; left: 22%; right: 22%; }
+  main { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(76px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100vw - 28px); }
+  #urgente .page-head .actions { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; margin: 0 -14px; padding: 0 14px; scrollbar-width: none; }
+  #urgente .page-head .actions .btn { flex: none; }
+  #urgente .kpis { gap: 8px; margin-bottom: 14px; }
+  #urgente .kpi { min-height: 0; padding: 10px 14px; display: flex; flex-direction: row-reverse; align-items: center; justify-content: flex-end; gap: 10px; }
+  #urgente .kpi .k-v { font-size: 24px; margin: 0; }
+  #urgente .kpi .k-l { font-size: 12.5px; line-height: 1.25; }
+  #urgente .kpi .k-f { display: none; }
+  .cita .acts .btn, .item .acts .btn { height: 42px; padding: 0 14px; font-size: 13.5px; }
+  .cita .acts .btn.primary { flex: 1 0 100%; justify-content: center; height: 46px; font-size: 14.5px; }
+  .av-horas { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
