@@ -11,6 +11,7 @@
   <link rel="manifest" href="/static/manifest.webmanifest">
   <meta name="theme-color" content="#1e2a6b">
   <link rel="stylesheet" href="/static/styles.css?v=29">
+  <link rel="stylesheet" href="/static/portada.css?v=1">
 </head>
 <body class="sin-sesion">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -49,8 +50,92 @@
     </defs>
   </svg>
 
+  <div id="portada" class="portada" hidden>
+    <header class="po-top">
+      <button class="po-marca" type="button" onclick="scrollTo({top:0,behavior:'smooth'})"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18 9.5 12.5l3.5 3.5L20 9"/><path d="M15 9h5v5"/></svg></span>Centro de prácticas</button>
+      <nav aria-label="Página principal">
+        <button class="po-ir" type="button" onclick="poIr('po-hace')">Qué hace</button>
+        <button class="po-ir" type="button" onclick="poIr('po-limites')">Qué no hace</button>
+        <button class="po-ir" type="button" onclick="poIr('po-empezar')">Cómo empezar</button>
+      </nav>
+      <div class="po-acc"><button class="po-btn suave" type="button" onclick="abrirEntrada('entrar')">Iniciar sesión</button>
+        <button class="po-btn" type="button" onclick="abrirEntrada('registro')">Crear cuenta</button></div>
+    </header>
+
+    <div role="main">
+      <section class="po-hero">
+        <div class="po-lema">
+          <h1>Consigue tu práctica sin vivir pendiente del correo</h1>
+          <div><p>Busca vacantes, se postula con tu hoja de vida y te avisa cuando una empresa responde. Tú te encargas de las entrevistas.</p>
+            <div class="po-cta"><button class="po-btn grande" type="button" onclick="abrirEntrada('registro')">Crear cuenta</button>
+              <button class="po-btn suave grande" type="button" onclick="abrirEntrada('entrar')">Iniciar sesión</button></div></div>
+        </div>
+        <figure class="semana">
+          <div class="se-dias" aria-hidden="true"><span></span><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span></div>
+          <ol class="se-filas">
+            <li><b>Nube Norte<small>Practicante de desarrollo</small></b>
+              <span class="ev-s verde" style="--c:2;--n:2" data-dia="Lun"><svg class="i"><use href="#i-send"/></svg>Postulación enviada</span>
+              <span class="ev-s azul" style="--c:4;--n:2" data-dia="Mié"><svg class="i"><use href="#i-user"/></svg>Vieron tu hoja de vida</span>
+              <span class="ev-s violeta" style="--c:6;--n:2" data-dia="Vie"><svg class="i"><use href="#i-video"/></svg>Entrevista, 10:00 a. m.</span></li>
+            <li><b>Faro Datos<small>Practicante de analítica</small></b>
+              <span class="ev-s azul" style="--c:3;--n:2" data-dia="Mar"><svg class="i"><use href="#i-mail"/></svg>Llega una prueba técnica</span>
+              <span class="ev-s coral" style="--c:5;--n:2" data-dia="Jue"><svg class="i"><use href="#i-clock"/></svg>Vence a las 11:59 p. m.</span></li>
+            <li><b>Taller Cóndor<small>Practicante de soporte TI</small></b>
+              <span class="ev-s verde" style="--c:4;--n:2" data-dia="Mié"><svg class="i"><use href="#i-send"/></svg>Postulación enviada</span>
+              <span class="ev-s ambar" style="--c:7;--n:2" data-dia="Sáb"><svg class="i"><use href="#i-help"/></svg>Te pregunta un dato</span></li>
+          </ol>
+          <span class="se-hoy" aria-hidden="true"></span>
+          <figcaption>Semana de ejemplo, con empresas inventadas.</figcaption>
+        </figure>
+      </section>
+
+      <section class="po-hace" id="po-hace">
+        <h2>Lo que hace mientras tú estudias</h2>
+        <div class="ha-grid">
+          <article class="ha-coral"><h3>Pone primero lo que vence</h3>
+            <p>Lee tu Gmail y tu Outlook cada 15 minutos, separa lo importante del spam de empleo y saca la fecha límite de cada correo.</p>
+            <ul class="ha-correo" aria-label="Ejemplo de correos ordenados">
+              <li><b>Prueba técnica de Faro Datos</b><span>Vence hoy</span></li>
+              <li><b>Nube Norte te invita a entrevista</b><span>Viernes, 10:00</span></li>
+              <li class="apagado"><b>25 empleos que podrían interesarte</b><span>Sin urgencia</span></li></ul></article>
+          <article class="ha-verde"><h3>Se postula por ti, todos los días</h3>
+            <p>A la hora que escojas busca prácticas de tu carrera en tu ciudad, descarta las que no encajan y llena los formularios. Tú pones el máximo por día y lo apagas cuando quieras.</p>
+            <p class="ha-portales">LinkedIn, Computrabajo, elempleo, Magneto y páginas de empresas</p></article>
+          <article class="ha-plano"><h3>Lleva la cuenta de cada proceso</h3>
+            <p>Dónde te postulaste, cuándo, con qué hoja de vida y en qué va.</p>
+            <ol class="ha-linea" aria-label="Etapas de una postulación"><li class="ok">Postulado</li><li class="ok">Vieron tu hoja de vida</li><li class="ok">Prueba</li><li class="ya">Entrevista</li><li>Oferta</li></ol></article>
+          <article class="ha-plano"><h3>Te ayuda a responder</h3>
+            <p>Redacta un borrador con tus datos y la vacante a la vista. Lo que no sabe lo deja marcado, y tú decides cuándo enviarlo.</p>
+            <blockquote>Hola, Laura. Gracias por la invitación. Puedo conectarme el viernes a las <mark>[COMPLETAR: hora]</mark>.</blockquote></article>
+        </div>
+      </section>
+
+      <section class="po-limites" id="po-limites">
+        <h2>Lo que siempre queda en tus manos</h2>
+        <dl>
+          <div><dt>No inventa nada sobre ti</dt><dd>Contesta con lo que hay en tu perfil. Si un formulario pide algo que no sabe, te lo pregunta.</dd></div>
+          <div><dt>No presenta tus pruebas</dt><dd>Son para conocerte a ti. Te recuerda la fecha y te deja el enlace listo.</dd></div>
+          <div><dt>No acepta ofertas</dt><dd>Esa conversación te llega directo, marcada como urgente.</dd></div>
+          <div><dt>No se salta los controles</dt><dd>Si un portal quiere comprobar que eres una persona, se detiene y te avisa.</dd></div>
+        </dl>
+      </section>
+
+      <section class="po-empezar" id="po-empezar">
+        <h2>Empezar toma cuatro pasos</h2>
+        <ol><li><b>Crea tu cuenta</b><span>Con el código de invitación que te compartieron.</span></li>
+          <li><b>Llena tu perfil</b><span>Tus datos, tu carrera y tu hoja de vida en PDF.</span></li>
+          <li><b>Conecta tus cuentas</b><span>Tu correo y los portales donde quieras buscar.</span></li>
+          <li><b>Enciende el piloto</b><span>Hasta que lo enciendas, no se postula a nada.</span></li></ol>
+        <div class="po-fin"><p>¿Ya tienes tu código?</p>
+          <button class="po-btn claro grande" type="button" onclick="abrirEntrada('registro')">Crear cuenta</button></div>
+      </section>
+    </div>
+    <footer class="po-pie"><span>Centro de prácticas</span><button type="button" onclick="abrirEntrada('entrar')">Iniciar sesión</button></footer>
+  </div>
+
   <div id="auth" class="auth" hidden>
     <div class="auth-card">
+      <button class="auth-volver" type="button" onclick="volverPortada()"><svg class="i"><use href="#i-chev-l"/></svg>Volver al inicio</button>
       <div class="auth-brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18 9.5 12.5l3.5 3.5L20 9"/><path d="M15 9h5v5"/></svg></span>
         <span>Centro de prácticas</span></div>
       <h1 id="auth-titulo">Entrar</h1>
@@ -140,6 +225,6 @@
   <div id="toast" class="toast" role="status" hidden></div>
   <script src="/static/demo.js?v=3"></script>
   <script src="/static/vistas.js?v=2"></script>
-  <script src="/static/app.js?v=39"></script>
+  <script src="/static/app.js?v=40"></script>
 </body>
 </html>

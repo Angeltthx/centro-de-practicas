@@ -1572,7 +1572,22 @@ const authErr = async (e) => { try { return JSON.parse(e.message.slice(4)).detai
 let _primera = false;
 const _codigoUrl = new URLSearchParams(location.search).get("invitacion") || "";
 const _tokenUrl = new URLSearchParams(location.search).get("restablecer") || "";
+// Página principal (sin sesión). «Atrás» del navegador vuelve del formulario a la página.
+function mostrarPortada() {
+  _usuario = null; document.body.classList.add("sin-sesion"); $("#auth").hidden = true; $("#portada").hidden = false;
+  if ($("#modal").open) $("#modal").close();
+  $("#auth-form").reset(); ocultarClaves(); scrollTo(0, 0);
+}
+async function abrirEntrada(modo) {
+  history.pushState({ entrada: 1 }, "");
+  if (modo === "registro") try { _primera = (await api("/auth/estado")).registro_abierto; } catch {}
+  mostrarEntrada(modo); scrollTo(0, 0);
+}
+function volverPortada() { if (history.state?.entrada) history.back(); else mostrarPortada(); }
+addEventListener("popstate", () => { if (!_usuario && !$("#auth").hidden) mostrarPortada(); });
+const poIr = (id) => document.getElementById(id).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 async function mostrarEntrada(modo) {
+  $("#portada").hidden = true;
   _usuario = null; document.body.classList.add("sin-sesion"); $("#auth").hidden = false;
   if ($("#modal").open) $("#modal").close();
   if (!modo) {
@@ -1641,7 +1656,7 @@ async function authEnviar(ev) {
 async function cerrarSesion() {
   $("#me-menu").hidden = true;
   try { await api("/auth/salir", { method: "POST" }); } catch {}
-  mostrarEntrada();
+  mostrarPortada();
 }
 
 // ---------- Arranque ----------
@@ -1816,7 +1831,7 @@ const admCerrar = (id) => admAccion(() => api(`/admin/usuarios/${id}/cerrar-sesi
 const admLimiteDef = (v) => admAccion(() => api("/admin/ajustes", { method: "PUT", body: { ia_limite_diario: Number(v) } }), "Límite guardado");
 
 function entrarAlPanel(u) {
-  _usuario = u; document.body.classList.remove("sin-sesion"); $("#auth").hidden = true;
+  _usuario = u; document.body.classList.remove("sin-sesion"); $("#auth").hidden = true; $("#portada").hidden = true;
   $("#me-ini").textContent = u.iniciales; $("#me-nombre").textContent = u.nombre; $("#me-correo").textContent = u.correo;
   $("#me-invitar").hidden = u.rol !== "admin"; $("#me-admin").hidden = u.rol !== "admin";
   if (_arrancado) return refresh();
@@ -1834,7 +1849,7 @@ function entrarAlPanel(u) {
 if (window.DEMO_API) entrarAlPanel({ nombre: "Modo de prueba", correo: "", iniciales: "AG" });
 else if (_tokenUrl) mostrarEntrada("restablecer");
 else api("/auth/yo").then(entrarAlPanel)
-  .catch((e) => (e.message.startsWith("401") ? mostrarEntrada() : toast("No pude conectar con el servidor: recarga la página")));
+  .catch((e) => (e.message.startsWith("401") ? (_codigoUrl ? mostrarEntrada() : mostrarPortada()) : toast("No pude conectar con el servidor: recarga la página")));
 
 
 // ---------- Buzón de publicaciones (Instagram, Facebook, TikTok, WhatsApp, noticias…) ----------
