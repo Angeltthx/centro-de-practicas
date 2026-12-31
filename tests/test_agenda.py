@@ -93,3 +93,42 @@ def test_prueba_con_hora_fija_no_repite_vencimiento(session, monkeypatch):
 def test_reunion_de_trabajo_marcada_otro_igual_avisa(session, monkeypatch):
     e = correo(session, monkeypatch, 1, "otro", "reunion_trabajo", "Gama Red")
     assert e.category == "mensaje_reclutador" and e.needs_attention
+
+
+def test_una_prueba_avisada_en_dos_correos_sale_una_vez(session, monkeypatch):
+    """Inicio muestra una sola tarjeta con los datos de los dos correos, y presentarla cierra los dos."""
+    from app import pruebas
+    monkeypatch.setattr(pruebas, "_notificar", lambda *a: None)
+    apps = [Application(company_name=f"Empresa {i}", title="Practicante", portal="correo") for i in (1, 2)]
+    session.add_all(apps)
+    session.commit()
+
+    def prueba(n, a, **kw):
+        e = Email(account="gmail", message_id=f"p{n}", received_at=datetime.now(), sender="x@otra.com", subject="Prueba",
+                  body_text="", needs_attention=True)
+        session.add(e)
+        session.commit()
+        p = pruebas.Prueba(email_id=e.id, application_id=a.id, empresa=a.company_name, **kw)
+        session.add(p)
+        session.commit()
+        return p
+
+    una = prueba(1, apps[0], plataforma="Nawaiam", requisitos="Audífonos", tiene_clave=True)
+    otra = prueba(2, apps[0], plataforma="nawaiam", enlace="https://ejemplo.com/p", fecha_limite=CUANDO)
+    distinta = prueba(3, apps[0], plataforma="Nawaiam", fecha_limite=CUANDO + timedelta(days=2))
+    ajena = prueba(4, apps[1], plataforma="Nawaiam")
+    sin_plataforma = [prueba(n, apps[1]) for n in (5, 6)]                    # no hay cómo saber si son la misma
+
+    l = {tuple(sorted(x["email_ids"])): x for x in pruebas.lista(session)}
+    assert set(l) == {(una.email_id, otra.email_id), (distinta.email_id,), (ajena.email_id,),
+                      *((p.email_id,) for p in sin_plataforma)}
+    j = l[(una.email_id, otra.email_id)]
+    assert (j["id"], j["enlace"], j["requisitos"], j["clave_id"]) == (otra.id, "https://ejemplo.com/p", "Audífonos", una.id)
+    assert len(pruebas.recordatorios(session, datetime(2099, 11, 23, 16))) == 4 and \
+        not pruebas.recordatorios(session, datetime(2099, 11, 23, 16))       # un aviso por prueba, no por correo
+
+    pruebas.marcar_presentada(session, otra.id)
+    for p in (una, otra, distinta, ajena):
+        session.refresh(p)
+    assert (una.estado, otra.estado, distinta.estado, ajena.estado) == ("presentada", "presentada", "pendiente", "pendiente")
+    assert session.get(Email, una.email_id).done

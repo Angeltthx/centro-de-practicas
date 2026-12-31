@@ -21,8 +21,8 @@
       summary: "Quiere agendar una llamada corta y pide tus horarios.", attention_reason: "Respondió Autos Norte, a quien le enviaste la hoja de vida", body_text: "Hola Ana...", links: [] },
   ];
   const agenda = [
-    { id: 1, title: "Entrevista Practicante TI", company: "Morral Co", start: at(1, 10, 0), end: at(1, 11, 0), link: "https://teams.microsoft.com/l/demo", location: "Microsoft Teams", confirmed: true, email_id: 3 },
-    { id: 2, title: "Entrevista técnica", company: "Andina Redes", start: at(3, 15, 30), end: at(3, 16, 30), link: "https://meet.google.com/demo", location: "Google Meet", confirmed: false, email_id: null },
+    { id: 1, title: "Entrevista Practicante TI", company: "Morral Co", start: at(1, 10, 0), end: at(1, 11, 0), link: "https://teams.microsoft.com/l/demo", location: "Microsoft Teams", confirmed: true, tipo: "entrevista", email_id: 3 },
+    { id: 2, title: "Entrevista técnica", company: "Andina Redes", start: at(3, 15, 30), end: at(3, 16, 30), link: "https://meet.google.com/demo", location: "Google Meet", confirmed: false, tipo: "entrevista", email_id: 3 },
     { id: 3, title: "Assessment grupal", company: "Café Sierra", start: at(5, 8, 0), end: at(5, 10, 0), link: null, location: "Presencial, Calle 100", confirmed: true, email_id: null },
   ];
   const emp = [["Banco Aurora", "enviada"], ["Andina Redes", "entrevista"], ["Café Sierra", "entrevista"], ["Autos Norte", "vista"],
@@ -61,7 +61,8 @@
     "/atencion": { correos, postulaciones_manuales: manual, cuentas: [] },
     "/agenda": agenda,
     "/pruebas": [{ id: 1, empresa: "Banco Cóndor", vacante: "Practicante de Ciberseguridad", plataforma: "HackerRank", fecha_limite: enH(20), duracion: "90 minutos",
-      requisitos: "Cámara encendida", enlace: "https://example.com/prueba", usuario: "demo", tiene_clave: false, email_id: 1 }],
+      requisitos: "Cámara encendida", enlace: "https://example.com/prueba", usuario: "demo", tiene_clave: false, email_id: 1 },
+      { id: 2, empresa: "Clínica Central", vacante: "Practicante Desarrollo", plataforma: "Nawaiam", fecha_limite: null, duracion: "15 minutos", requisitos: "Audífonos y un lugar tranquilo", enlace: "https://example.com/prueba", usuario: null, tiene_clave: false, email_id: null }],
     "/piloto": { config: { activo: true, max_por_dia: 15, hora: 9, minuto: 0, puntaje_minimo: 35, portales: ["elempleo", "linkedin"] },
       portales_disponibles: { elempleo: "elempleo", computrabajo: "Computrabajo", linkedin: "LinkedIn" }, enviadas_hoy: 4, en_curso: [], jornada: {},
       hoy: { enviadas: postulaciones.slice(0, 4).map((p) => ({ empresa: p.company_name, cargo: p.title, portal: p.portal, hora: at(0, 9, 12) })), aprobadas: [] },

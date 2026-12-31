@@ -1013,7 +1013,7 @@ def metricas(s: Session = Depends(get_session)):
 @app.get("/api/pruebas")
 def pruebas_lista(s: Session = Depends(get_session)):
     from app import pruebas
-    return [p.model_dump(exclude={"avisos"}) for p in pruebas.pendientes(s)]
+    return pruebas.lista(s)
 
 
 @app.post("/api/pruebas/{pid}/presentada")

@@ -149,16 +149,56 @@ def pendientes(session: Session) -> list[Prueba]:
     return sorted(ps, key=lambda p: p.fecha_limite or datetime.max)
 
 
+def _misma(a: Prueba, b: Prueba) -> bool:
+    """La misma prueba avisada en dos correos: misma postulación y plataforma, sin fechas que se contradigan."""
+    if not a.application_id or a.application_id != b.application_id:
+        return False
+    pa, pb = (a.plataforma or "").strip().lower(), (b.plataforma or "").strip().lower()
+    if pa != pb:
+        return False
+    if a.fecha_limite and b.fecha_limite:
+        return a.fecha_limite == b.fecha_limite
+    return bool(pa)
+
+
+def grupos(session: Session) -> list[list[Prueba]]:
+    """Las pendientes, con los correos repetidos de una misma prueba juntos. Primero va la que trae el enlace."""
+    out: list[list[Prueba]] = []
+    for p in pendientes(session):
+        g = next((g for g in out if all(_misma(p, x) for x in g)), None)
+        if g:
+            g.append(p)
+        else:
+            out.append([p])
+    return [sorted(g, key=lambda p: (not p.enlace, -p.id)) for g in out]
+
+
+def lista(session: Session) -> list[dict]:
+    """Para el panel: una por prueba, completando los datos con lo que diga cada correo."""
+    out = []
+    for g in grupos(session):
+        r = g[0].model_dump(exclude={"avisos"})
+        for p in g[1:]:
+            for k in ("vacante", "plataforma", "enlace", "usuario", "fecha_limite", "duracion", "requisitos"):
+                r[k] = r[k] or getattr(p, k)
+        clave = next((p for p in g if p.tiene_clave), None)
+        r["tiene_clave"], r["clave_id"] = bool(clave), clave.id if clave else None
+        r["email_ids"] = [p.email_id for p in g]
+        out.append(r)
+    return out
+
+
 def marcar_presentada(session: Session, pid: int) -> Optional[Prueba]:
     p = session.get(Prueba, pid)
     if not p:
         return None
-    p.estado, p.presentada_at = "presentada", datetime.now()
-    e = session.get(Email, p.email_id)
-    if e:
-        e.done, e.needs_attention = True, False
-        session.add(e)
-    session.add(p)
+    for x in next((g for g in grupos(session) if p in g), [p]):       # también los otros correos de la misma prueba
+        x.estado, x.presentada_at = "presentada", datetime.now()
+        e = session.get(Email, x.email_id)
+        if e:
+            e.done, e.needs_attention = True, False
+            session.add(e)
+        session.add(x)
     session.commit()
     return p
 
@@ -199,8 +239,9 @@ def recordatorios(session: Session, ahora: Optional[datetime] = None) -> list[st
     """Cada hora: 2 días antes, 1 día antes y el mismo día (y si se venció sin marcarla). Sin fecha: una vez al día."""
     ahora = ahora or datetime.now()
     enviados = []
-    for p in pendientes(session):
-        hechos = set(json.loads(p.avisos or "[]"))
+    for g in grupos(session):
+        p = next((x for x in g if x.fecha_limite), g[0])
+        hechos = {a for x in g for a in json.loads(x.avisos or "[]")}
         aviso = None
         if p.fecha_limite:
             falta = p.fecha_limite - ahora

@@ -312,7 +312,7 @@ async function loadResumen() {
   const [r, t, cx, at, prs] = await Promise.all([api("/resumen"), api("/tareas"), api("/conexiones"), api("/atencion"), api("/pruebas").catch(() => [])]);
   r._atencion = at; r._pruebas = prs || [];
   // el correo que trae una prueba ya sale como prueba: se cuenta una sola vez
-  const deCorreo = new Set(r._pruebas.map((x) => x.email_id).filter(Boolean));
+  const deCorreo = new Set(r._pruebas.flatMap(correosPrueba).filter(Boolean));
   r.atencion = at.correos.filter((e) => !deCorreo.has(e.id)).length;
   const conn = estadoConexiones(r.config, cx);
   window._conn = conn; window._connRevisando = cx.revisando;
@@ -352,7 +352,8 @@ loaders.urgente = async () => {
   const activas = (p.enviada || 0) + (p.vista || 0) + (p.prueba || 0) + (p.entrevista || 0);
   const now = new Date();
   const hoy0 = new Date(now); hoy0.setHours(0, 0, 0, 0);
-  const proxima = evs.find((e) => d(e.start) >= now);
+  const ents = evs.filter((e) => e.tipo !== "prueba" && d(e.start) >= now && d(e.start) - now <= 7 * 864e5);
+  const proxima = ents[0];
   const semanas = Object.entries(m.por_semana).slice(-7);
   const maxS = Math.max(1, ...semanas.map(([, n]) => n));
   const c = r.config;
@@ -362,7 +363,7 @@ loaders.urgente = async () => {
   const limites = a.correos.filter((e) => e.deadline && d(e.deadline) >= now).sort((x, y) => d(x.deadline) - d(y.deadline));
   const diaCon = (lista, campo) => Array.from({ length: 7 }, (_, i) => { const dd = new Date(hoy0); dd.setDate(hoy0.getDate() + i);
     return lista.some((x) => sameDay(d(x[campo]), dd)); });
-  const dotsInt = diaCon(evs, "start");
+  const dotsInt = diaCon(ents, "start");
   const buckets = [0, 1, 2].map((i) => limites.some((e) => { const h = (d(e.deadline) - now) / 36e5; return h >= i * 24 && h < (i + 1) * 24; }));
   const espera = [
     prs.length && `${prs.length} ${prs.length === 1 ? "prueba" : "pruebas"}`,
@@ -395,8 +396,8 @@ loaders.urgente = async () => {
       <div class="k-f"><span>${limites.length ? `Próxima ${fmt(limites[0].deadline)}` : sinCorreo ? "Sin datos, el correo no se está leyendo" : "Ninguna fecha límite en el correo"}</span>
         <span class="kdots" title="Próximas 24, 48 y 72 horas">${buckets.map((on) => `<span class="${on ? "on" : ""}"></span>`).join("")}</span></div></div>
     <div class="kpi green click" role="button" tabindex="0" onclick="kpiEntrevistas()" title="Ver las entrevistas"><div class="k-top"><span class="k-l">Entrevistas en 7 días</span><span class="k-ic">${ic("video")}</span></div>
-      <div class="k-v">${r.agenda_7d}</div>
-      <div class="k-f"><span>${proxima ? `Próxima ${DIAS[d(proxima.start).getDay()]} ${hora(proxima.start)}${modalidad(proxima) === "presencial" ? " · presencial" : modalidad(proxima) === "virtual" ? " · virtual" : ""}` : "Sin entrevistas agendadas"}</span>
+      <div class="k-v">${ents.length}</div>
+      <div class="k-f"><span>${proxima ? `Próxima ${DIAS[d(proxima.start).getDay()]} ${hora(proxima.start)}${modalidad(proxima) === "presencial" ? " · presencial" : modalidad(proxima) === "virtual" ? " · virtual" : ""}` : "Sin entrevistas esta semana"}</span>
         <span class="kdots" title="Días con entrevista, de hoy a 7 días">${dotsInt.map((on, i) => `<span class="${on ? "on" : ""} ${i === 0 ? "today" : ""}"></span>`).join("")}</span></div></div>
     <div class="kpi blue click" role="button" tabindex="0" onclick="kpiActivas()" title="Ver las postulaciones en proceso"><div class="k-top"><span class="k-l">Postulaciones activas</span><span class="k-ic">${ic("send")}</span></div>
       <div class="k-v">${activas}</div>
@@ -405,7 +406,7 @@ loaders.urgente = async () => {
   </div>`;
 
   // Una sola lista con todo lo que depende de ti: lo que falta conectar, lo que vence primero y luego lo demás
-  const conPrueba = new Set(prs.map((x) => x.email_id).filter(Boolean));
+  const conPrueba = new Set(prs.flatMap(correosPrueba).filter(Boolean));
   const cola = [];
   const poner = (orden, vence, html) => cola.push({ orden, vence: vence ? +d(vence) : 0, html });
   const conFecha = (f, sinFecha) => (!f ? sinFecha : d(f) >= now ? 2 : 8);   // lo ya vencido va al final
@@ -415,7 +416,6 @@ loaders.urgente = async () => {
       <div class="s">${x.falta}. Mientras tanto, las respuestas de las empresas que lleguen ahí no aparecen en este panel.</div>
       <div class="acts"><button class="btn sm primary" onclick="conectar('${x.k}')">${ic("link")}Conectar ahora</button></div></div></div>`));
   window._prs = Object.fromEntries(prs.map((x) => [x.id, x]));
-  prs.forEach((x) => poner(conFecha(x.fecha_limite, 3), x.fecha_limite, pruebaItem(x)));
   if (r.preguntas) poner(4, null, `<div class="item"><span class="av" style="background:var(--amber-bg);color:var(--amber)">${ic("help")}</span><div class="body">
       <div class="t">${r.preguntas} ${r.preguntas === 1 ? "pregunta" : "preguntas"} de formularios sin responder</div>
       <div class="s">Respóndelas una vez y quedan guardadas para siempre.</div>
@@ -433,9 +433,10 @@ loaders.urgente = async () => {
       <div class="s">${esc(x.last_error || "El portal pide que entres tú")}</div>
       ${x.login_url ? `<div class="acts"><a class="btn sm primary" href="${esc(x.login_url)}" target="_blank" rel="noopener">${ic("external")}Abrir portal</a></div>` : ""}</div></div>`));
   const att = cola.sort((x, y) => x.orden - y.orden || x.vence - y.vence).map((x) => x.html).join("")
-    || empty("check", "Nada espera por ti", "Cuando una empresa te escriba o te mande una prueba, aparece aquí con su fecha límite.", "ok");
+    || empty("check", "Nada espera por ti", "Cuando una empresa te escriba o un formulario te necesite, aparece aquí.", "ok");
 
   h += `<div class="grid g-main home"><div class="stack">
+      ${citasPanel(prs, evs, apps)}
       <div class="panel o1"><div class="panel-h"><h2>${ic("bell")}Te toca a ti</h2>
         <button class="btn ghost sm" onclick="openTab('bandeja')">Ver correos</button></div>
         <div class="panel-b flush list" id="att-list">${att}</div></div>
@@ -447,42 +448,88 @@ loaders.urgente = async () => {
     </div></div>`;
 
   $("#urgente").innerHTML = h;
+  paginar($("#citas-list"), "citas", 4);
   paginar($("#att-list"), "atencion", 5);
   window._home = { limites: limites.filter((e) => (d(e.deadline) - now) / 36e5 <= 72),
-    entrevistas: evs.filter((e) => d(e.start) >= now && d(e.start) - now <= 7 * 864e5) };
+    entrevistas: ents.length, pruebas: prs.length };
   $("#urgente").querySelectorAll(".kpi.click").forEach((k) => k.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); k.click(); } }));
   window._apps = Object.fromEntries(apps.map((x) => [x.id, x]));
   bindTasks($("#urgente"));
 };
 
-// ---------- Pruebas que mandan las empresas: todo junto para presentarlas a tiempo ----------
-function urgenciaPrueba(p) {
-  if (!p.fecha_limite) return ["", "Sin fecha límite", "Mejor hacerla pronto"];
-  const h = (d(p.fecha_limite) - new Date()) / 36e5;
-  if (h <= 0) return ["bad", "Vencida", `Venció ${fmt(p.fecha_limite)}`];
-  if (h <= 24) return ["bad", `Vence en ${countdown(p.fecha_limite)}`, fmt(p.fecha_limite)];
-  if (h <= 72) return ["warn", `Vence en ${countdown(p.fecha_limite)}`, fmt(p.fecha_limite)];
-  return ["blue", `Vence en ${countdown(p.fecha_limite)}`, fmt(p.fecha_limite)];
+// ---------- Pruebas y entrevistas: lo que tiene fecha, en orden y con el botón para hacerlo ----------
+const esVence = (e) => /^vence la prueba/i.test(e.title || "");       // recordatorio de una prueba, no una cita aparte
+const correosPrueba = (p) => p.email_ids || [p.email_id];
+function diaTxt(f) {
+  const x = d(f), hoy = new Date(), man = new Date(); man.setDate(hoy.getDate() + 1);
+  return sameDay(x, hoy) ? "hoy" : sameDay(x, man) ? "mañana" : `el ${DIAS[x.getDay()]} ${x.getDate()} de ${MESES_L[x.getMonth()]}`;
 }
-function pruebaItem(p) {
-  const [tono, cuando, detalle] = urgenciaPrueba(p);
-  return `<div class="prueba ${tono}">
-    <div class="pr-top">${avatar(p.empresa)}<div class="pr-tx"><b>Prueba de ${esc(p.empresa)}</b>
-      <span class="muted">${esc([p.vacante, p.plataforma].filter(Boolean).join(" · "))}</span></div>
-      <div class="pr-cuando"><span class="chip ${tono}">${ic("clock", "sm")}${esc(cuando)}</span><span class="muted">${esc(detalle)}</span></div></div>
-    ${p.duracion || p.requisitos ? `<div class="pr-req">${ic("alert", "sm")}<span>${esc([p.duracion, p.requisitos].filter(Boolean).join(" · "))}</span></div>` : ""}
-    <div class="acts">
-      ${p.enlace ? `<a class="btn sm primary" href="${esc(p.enlace)}" target="_blank" rel="noopener">${ic("external")}Abrir la prueba</a>` : ""}
-      ${p.email_id ? `<button class="btn sm" onclick="verCorreo(${p.email_id})">${ic("mail")}Ver correo</button>` : ""}
-      ${p.usuario ? `<button class="btn sm" onclick="copiarPrueba(${p.id},'usuario')">${ic("user")}Copiar usuario</button>` : ""}
-      ${p.tiene_clave ? `<button class="btn sm" onclick="copiarPrueba(${p.id},'clave')">${ic("shield")}Copiar clave</button>` : ""}
-      <button class="btn sm ghost" onclick="pruebaPresentada(${p.id})">${ic("check")}Ya la presenté</button>
-    </div></div>`;
+const urlOk = (u) => (/^https?:\/\//i.test(u || "") ? esc(u) : "");
+const mayus = (t) => t[0].toUpperCase() + t.slice(1);
+function faltaTxt(f) {
+  const min = Math.round((d(f) - new Date()) / 6e4), h = Math.floor(min / 60);
+  return min < 1 ? "" : min < 60 ? `Faltan ${min} min` : h < 48 ? `${h === 1 ? "Falta 1 hora" : `Faltan ${h} horas`}` : `Faltan ${Math.floor(h / 24)} días`;
+}
+function lugarTxt(e) {
+  const m = modalidad(e), t = `${e.link || ""} ${e.location || ""}`;
+  if (m === "presencial") return `En persona, ${(e.location || "").replace(/^presencial[,:]?\s*/i, "") || "mira la dirección en el correo"}`;
+  if (m === "virtual") { const p = [[/teams/i, "Teams"], [/meet\.google|google meet/i, "Google Meet"], [/zoom/i, "Zoom"], [/webex/i, "Webex"]].find(([r]) => r.test(t));
+    return p ? `Videollamada por ${p[1]}` : e.link ? "Videollamada" : "Virtual, el enlace debe estar en el correo"; }
+  return m ? "El correo no dice si es virtual o en persona" : e.location || "";
+}
+function citaItem(c) {
+  const { p, e, cargo } = c, f = c.f ? d(c.f) : null, h = f ? (f - new Date()) / 36e5 : null;
+  const pasada = p && !e && f && h <= 0, pronto = f && h <= 24 && !pasada;
+  let titulo, cuando, info, accion = "";
+  if (e) {                                             // tiene hora: hay que conectarse o ir
+    const con = e.company && (/^entrevista/i.test(e.title) || e.tipo === "entrevista" ? "Entrevista con" : e.tipo === "reunion_trabajo" ? "Reunión con" : p ? "Prueba de" : "");
+    titulo = con ? `${con} ${e.company}` : e.title;
+    cuando = h <= 0 ? "Ya empezó" : `${mayus(diaTxt(e.start))} a las ${hora(e.start)}`;
+    info = [lugarTxt(e), cargo || (con ? "" : e.company)];
+    const btn = `btn sm ${pronto ? "primary" : ""}`;
+    if (modalidad(e) === "presencial") accion = btnComoLlegar(e).replace('class="btn sm"', `class="${btn}"`);
+    else if (urlOk(e.link)) accion = `<a class="${btn}" href="${urlOk(e.link)}" target="_blank" rel="noopener">${ic("video")}Entrar a la videollamada</a>`;
+  } else {
+    titulo = `Prueba de ${p.empresa}`;
+    cuando = !f ? "Sin fecha límite, hazla cuanto antes" : pasada ? `Venció ${diaTxt(c.f)} a las ${hora(c.f)}` : `Tienes hasta ${diaTxt(c.f)} a las ${hora(c.f)}`;
+    info = [p.vacante, p.plataforma && `Se hace en ${p.plataforma}`];
+  }
+  if (urlOk(p?.enlace)) accion += `<a class="btn sm primary" href="${urlOk(p.enlace)}" target="_blank" rel="noopener">${ic("external")}Abrir la prueba</a>`;
+  const correo = e?.email_id || p?.email_id, antes = p && [p.duracion && `Dura ${p.duracion.replace(/\.$/, "")}`, p.requisitos].filter(Boolean).join(". ");
+  const dia = !f ? `<b>${ic(p ? "file" : "calendar")}</b><span>sin fecha</span>`
+    : `<span>${sameDay(f, new Date()) ? "hoy" : DIAS_C[f.getDay()]}</span><b>${f.getDate()}</b><span>${MESES[f.getMonth()]}</span>`;
+  return `<div class="cita ${pasada ? "pasada" : pronto ? "pronto" : ""}"><div class="ci-dia ${p ? "pru" : "ent"}" aria-hidden="true">${dia}</div>
+    <div class="ci-tx"><div class="ci-t">${esc(titulo)}</div>
+      <div class="ci-c">${esc(cuando)}${f && !pasada && h > 0 ? `<span>${faltaTxt(c.f)}</span>` : ""}</div>
+      ${info.filter(Boolean).length ? `<div class="ci-i">${esc(info.filter(Boolean).join(" · "))}</div>` : ""}
+      ${antes ? `<div class="ci-i"><b>Antes de empezar:</b> ${esc(antes)}</div>` : ""}
+      ${e && !e.confirmed && correo ? `<div class="ci-i ci-ojo">${ic("alert", "sm")}No veo que hayas confirmado. Respóndeles si te lo piden en el correo.</div>` : ""}
+      <div class="acts">${accion}
+        ${p?.usuario ? `<button class="btn sm" onclick="copiarPrueba(${p.id},'usuario')">${ic("user")}Copiar usuario</button>` : ""}
+        ${p?.tiene_clave ? `<button class="btn sm" onclick="copiarPrueba(${p.id},'clave')">${ic("shield")}Copiar clave</button>` : ""}
+        ${correo ? `<button class="btn sm" onclick="verCorreo(${correo})">${ic("mail")}${accion ? "Ver correo" : "Ver cómo es en el correo"}</button>` : ""}
+        ${p ? `<button class="btn sm ghost" onclick="pruebaPresentada(${p.id})">${ic("check")}Ya la presenté</button>` : ""}</div></div></div>`;
+}
+function citasPanel(prs, evs, apps) {
+  const cargo = Object.fromEntries(apps.map((x) => [x.id, x.title])), usados = new Set(), ahora = +new Date();
+  const l = prs.map((p) => {                           // una prueba con hora de inicio y lugar es una sola tarjeta
+    const e = evs.find((x) => !esVence(x) && x.tipo === "prueba" && x.email_id && correosPrueba(p).includes(x.email_id));
+    if (e) usados.add(e.id);
+    return { p, e, cargo: p.vacante, f: e ? e.start : p.fecha_limite };
+  });
+  evs.filter((e) => !esVence(e) && !usados.has(e.id)).forEach((e) => l.push({ e, cargo: cargo[e.application_id], f: e.start }));
+  if (!l.length) return "";
+  // por fecha; las que no tienen van después de lo de estos tres días, y lo vencido al final
+  const peso = (c) => (!c.f ? ahora + 72 * 36e5 : !c.e && +d(c.f) <= ahora ? Infinity : +d(c.f));
+  l.sort((a, b) => (peso(a) === peso(b) ? 0 : peso(a) - peso(b)));
+  return `<div class="panel" id="citas"><div class="panel-h"><h2>${ic("calendar")}Tus pruebas y entrevistas <span class="count">${l.length}</span></h2>
+      <button class="btn ghost sm" onclick="openTab('agenda')">Ver agenda</button></div>
+    <div class="panel-b flush" id="citas-list">${l.map(citaItem).join("")}</div></div>`;
 }
 async function copiarPrueba(id, que) {
   try {
-    const v = que === "clave" ? (await api(`/pruebas/${id}/clave`)).clave : window._prs[id].usuario;
+    const v = que === "clave" ? (await api(`/pruebas/${window._prs[id].clave_id || id}/clave`)).clave : window._prs[id].usuario;
     await navigator.clipboard.writeText(v);
     toast(que === "clave" ? "Clave copiada: pégala en la prueba" : "Usuario copiado");
   } catch (e) { toast("No pude copiarlo: " + e.message.slice(0, 60)); }
@@ -521,11 +568,12 @@ function paginar(lista, clave, tam = 5) {
 }
 
 // ---------- Tarjetas de Inicio: al tocarlas muestran su detalle ----------
-function kpiAtencion() {
-  const p = $("#urgente .panel.o1"); if (!p) return;
+function irAPanel(sel) {
+  const p = $(sel); if (!p) return;
   p.scrollIntoView({ behavior: "smooth", block: "start" });
   p.classList.remove("flash"); void p.offsetWidth; p.classList.add("flash");
 }
+const kpiAtencion = () => irAPanel(window._home?.pruebas ? "#citas" : "#urgente .panel.o1");
 function kpiVencen() {
   const l = window._home?.limites || [];
   modal(`<h3>Vencen en las próximas 72 horas</h3><div class="s">Correos de empresas con una fecha límite (enviar documentos, responder, hacer una prueba…).</div>
@@ -559,14 +607,8 @@ function btnComoLlegar(e) {
 }
 
 function kpiEntrevistas() {
-  const l = window._home?.entrevistas || [];
-  modal(`<h3>Entrevistas en los próximos 7 días</h3><div class="s">Las que llegaron por correo o agregaste tú.</div>
-    <div class="list" style="margin-top:12px">${l.length ? l.map((e) => `<div class="item"><div class="score" style="width:auto;padding:0 10px">${hora(e.start)}</div><div class="body">
-      <div class="t">${esc(e.title)}</div><div class="s"><span style="text-transform:capitalize">${fmtDay(e.start)}</span>${e.company ? " · " + esc(e.company) : ""}${e.location ? " · " + esc(e.location) : ""}</div>
-      <div class="acts">${e.link ? `<a class="btn sm primary" href="${esc(e.link)}" target="_blank" rel="noopener">${ic("video")}Unirse</a>` : ""}${btnComoLlegar(e)}
-        ${e.email_id ? `<button class="btn sm" onclick="verCorreo(${e.email_id})">${ic("mail")}Ver correo</button>` : ""}</div></div>
-      <div class="tags">${chipModo(e)}${e.confirmed ? `<span class="chip ok">${ic("check")}Confirmada</span>` : `<span class="chip warn">Sin confirmar</span>`}</div></div>`).join("")
-      : empty("calendar", "No tienes entrevistas esta semana", "")}</div>
+  if (window._home?.entrevistas) return irAPanel("#citas");
+  modal(`<h3>Entrevistas en los próximos 7 días</h3>${empty("calendar", "No tienes entrevistas esta semana", "Cuando una empresa te cite, sale en Inicio con la hora y el botón para entrar.")}
     <div class="acts" style="margin-top:12px"><button class="btn" onclick="$('#modal').close();openTab('agenda')">${ic("calendar")}Abrir la agenda completa</button></div>`);
 }
 function kpiActivas() {
@@ -579,8 +621,8 @@ function bindTasks(root) { root.querySelectorAll("[data-task]").forEach((b) => b
 function semana(evs, correos) {
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const items = [
-    ...evs.map((e) => ({ at: d(e.start), kind: "int", label: e.company || e.title, title: e.title, onclick: e.email_id ? `verCorreo(${e.email_id})` : "openTab('agenda')" })),
-    ...correos.filter((e) => e.deadline).map((e) => ({ at: d(e.deadline), kind: "due", label: e.company || e.subject, title: `Vence: ${e.subject}`, onclick: `verCorreo(${e.id})` })),
+    ...evs.map((e) => ({ at: d(e.start), kind: esVence(e) ? "due" : "int", label: e.company || e.title, title: e.title, onclick: e.email_id ? `verCorreo(${e.email_id})` : "openTab('agenda')" })),
+    ...correos.filter((e) => e.deadline && !evs.some((x) => esVence(x) && x.email_id === e.id)).map((e) => ({ at: d(e.deadline), kind: "due", label: e.company || e.subject, title: `Vence: ${e.subject}`, onclick: `verCorreo(${e.id})` })),
   ];
   // Riel de 7:00 a 21:00; lo que cae fuera se pega al borde
   const H0 = 7, H1 = 21;
@@ -602,7 +644,7 @@ function semana(evs, correos) {
   return `<div class="panel o2"><div class="panel-h"><h2>${ic("calendar")}Próximos 7 días</h2>
       <button class="btn ghost sm" onclick="openTab('agenda')">Ver todo el calendario</button></div>
     <div class="panel-b"><div class="week">${cols}</div>
-    ${total ? `<div class="legend" style="margin-top:12px"><span><i class="dot ok"></i>Entrevista</span><span><i class="dot bad"></i>Vence</span></div>`
+    ${total ? `<div class="legend" style="margin-top:12px"><span><i class="dot ok"></i>Entrevista o prueba con hora</span><span><i class="dot bad"></i>Vence</span></div>`
       : `<p class="muted" style="margin:12px 0 0;font-size:12.5px">Sin entrevistas ni fechas límite esta semana.</p>`}</div></div>`;
 }
 
