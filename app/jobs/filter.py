@@ -42,6 +42,11 @@ PAGO_RE = re.compile(r"(pago por postular|costo de inscripcion|valor de la inscr
 LOC_OK = re.compile(r"(bogota|remoto|remote|cundinamarca)")      # «Colombia» o «híbrido» solos no salvan a otra ciudad
 LOC_OTHER = re.compile(r"(medellin|cali|barranquilla|bucaramanga|cartagena|pereira|manizales|cucuta|ibague|"
                        r"mosquera|funza|madrid|facatativa|sabaneta|itagui|envigado|bello|rionegro|tocancipa|cajica|tunja)")
+# Departamentos: así cae cualquier municipio («Floridablanca, Santander») sin listarlos todos. Solo se miran en la
+# ubicación, nunca en el cargo («Practicante Banco Santander»).
+DEPTO_RE = re.compile(r"\b(antioquia|atlantico|bolivar|boyaca|caldas|caqueta|casanare|cauca|cesar|choco|cordoba|huila|"
+                      r"la guajira|magdalena|meta|narino|norte de santander|putumayo|quindio|risaralda|san andres|santander|"
+                      r"sucre|tolima|valle del cauca|arauca|amazonas)\b")
 SENIOR_RE = re.compile(r"\b(senior|sr\.?|lead|lider|gerente|manager|director|jefe|coordinador|especialista)\b")
 IT_RE = re.compile(r"(sistemas|software|informatica|computacion|tecnologia|\bti\b|\bit\b|desarroll|developer|engineer|"
                    r"programacion|programador|programming|seguridad de la informacion|ciberseguridad|cyber|security|\bsoc\b|cloud|devops|infraestructura|"
@@ -156,7 +161,7 @@ def hard_filter(j: JobPosting) -> tuple[str, str]:
     if PAGO_RE.search(text):
         return "descartada", "Cobran por postularse"
     loc = _n(j.location)
-    if loc and _loc_otra(loc) and not _loc_ok(loc):
+    if loc and (_loc_otra(loc) or DEPTO_RE.search(loc)) and not _loc_ok(loc):
         return "descartada", f"Ubicación {j.location}"
     # «Practicante … - Mosquera»: el cargo dice la ciudad aunque la lista de ubicaciones incluya Bogotá
     m = re.search(r"[-–(]\s*([a-z ]+?)\s*\)?$", _n(j.title))
