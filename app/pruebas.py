@@ -132,12 +132,15 @@ def detectar(session: Session, e: Email) -> Optional[Prueba]:
 
 
 def _agenda(session: Session, p: Prueba) -> None:
+    from app import agenda
+    if agenda.cubre_vencimiento(session, p.email_id, p.application_id, p.fecha_limite):
+        return
     titulo = f"Vence la prueba de {p.empresa}"
     ev = session.exec(select(CalendarEvent).where(CalendarEvent.email_id == p.email_id,
                                                   CalendarEvent.title.like("Vence la prueba%"))).first()
     ev = ev or CalendarEvent(title=titulo, start=p.fecha_limite, email_id=p.email_id)
     ev.title, ev.start, ev.company, ev.link = titulo, p.fecha_limite, p.empresa, p.enlace
-    ev.application_id, ev.confirmed = p.application_id, True
+    ev.application_id, ev.confirmed, ev.tipo = p.application_id, True, "prueba"
     session.add(ev)
 
 

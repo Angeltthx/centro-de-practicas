@@ -13,6 +13,7 @@ class Classification:
     summary: str | None = None
     deadline: datetime | None = None
     meeting: dict | None = None          # {start, end, link, location}
+    meeting_type: str | None = None      # ver app/agenda.py
     requires_human: bool = False
     reason: str | None = None
     is_human_sender: bool = False

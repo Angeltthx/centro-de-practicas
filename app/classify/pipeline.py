@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 from sqlmodel import Session, select
 
-from app import llm, replies, tracking
+from app import agenda, llm, replies, tracking
 from app.classify import ics as ics_mod
 from app.classify import rules
 from app.classify.categories import ATTENTION, JOB_RELATED, STATUS_FROM_CATEGORY
@@ -32,7 +32,11 @@ def classify_email(e: Email) -> rules.Classification:
 
 def llm_classify(e: Email) -> rules.Classification:
     from app.classify.llm_classifier import classify
-    return classify(e.sender, e.sender_name, e.subject, e.body_text, e.received_at)
+    cuerpo = e.body_text or ""
+    ev = ics_mod.parse_ics(e.ics) if e.ics else None
+    if ev:
+        cuerpo = f"[Trae una invitación de calendario: {ev['title']}, {ev['start']:%Y-%m-%d %H:%M}]\n{cuerpo}"
+    return classify(e.sender, e.sender_name, e.subject, cuerpo, e.received_at)
 
 
 def _apply_ics(e: Email, c: rules.Classification) -> None:
@@ -44,7 +48,12 @@ def _apply_ics(e: Email, c: rules.Classification) -> None:
     c.meeting = {"start": ev["start"], "end": ev["end"], "link": ev["link"], "location": ev["location"]}
     if ev["method"].upper() == "CANCEL":
         c.extra["cancel"] = True
-    if c.category in ("otro", "avance_proceso", "mensaje_reclutador", "disponibilidad"):
+    # Una invitación de calendario no siempre es una entrevista: también llegan citas médicas y webinars
+    if c.meeting_type:
+        es = c.meeting_type == "entrevista"
+    else:
+        es = c.category != "otro" or bool(agenda.ENTREVISTA_RE.search(f"{e.subject} {ev['title']} {e.body_text or ''}"))
+    if es and c.category in ("otro", "avance_proceso", "mensaje_reclutador", "disponibilidad"):
         c.category = "entrevista"
         c.confidence = max(c.confidence, 0.8)
 
@@ -104,19 +113,27 @@ def _link_application(session: Session, e: Email, c: rules.Classification) -> Ap
 def _calendar(session: Session, e: Email, c: rules.Classification, app: Application | None) -> CalendarEvent | None:
     if not c.meeting or not c.meeting.get("start"):
         return None
-    existing = session.exec(select(CalendarEvent).where(CalendarEvent.email_id == e.id)).first()
+    start, link = c.meeting["start"], c.meeting.get("link")
+    existing = session.exec(select(CalendarEvent).where(CalendarEvent.email_id == e.id,
+                                                        ~CalendarEvent.title.like(agenda.VENCE))).first()
+    existing = existing or agenda.repetido(session, start, c.company, app.id if app else None, link)
     if c.extra.get("cancel"):
         if existing:
             session.delete(existing)
         return None
-    ev = existing or CalendarEvent(title="", start=c.meeting["start"], email_id=e.id)
-    ev.title = f"Entrevista {c.company}" if c.company else (e.subject[:120] or "Reunión")
-    ev.company = c.company
-    ev.start = c.meeting["start"]
-    ev.end = c.meeting.get("end") or c.meeting["start"] + timedelta(hours=1)
-    ev.link = c.meeting.get("link")
-    ev.location = c.meeting.get("location")
-    ev.application_id = app.id if app else None
+    tipo = agenda.tipo_de(c.category, c.meeting_type, bool(e.ics), bool(app) and not e.is_noreply)
+    if tipo == "publicidad":
+        return None
+    ev = existing or CalendarEvent(title="", start=start)
+    ev.email_id = e.id                            # el correo más reciente manda; lo que no traiga se conserva
+    ev.tipo = tipo
+    ev.title = agenda.titulo(tipo, c.company or ev.company, e.subject)
+    ev.company = c.company or ev.company
+    ev.start = start
+    ev.end = c.meeting.get("end") or ev.end or start + timedelta(hours=1)
+    ev.link = link or ev.link
+    ev.location = c.meeting.get("location") or ev.location
+    ev.application_id = app.id if app else ev.application_id
     session.add(ev)
     session.flush()
     return ev
@@ -125,6 +142,7 @@ def _calendar(session: Session, e: Email, c: rules.Classification, app: Applicat
 def process_email(session: Session, e: Email, allow_send: bool = True) -> None:
     c = classify_email(e)
     _apply_ics(e, c)
+    c.category = agenda.categoria_segura(c.category, c.meeting_type)
 
     e.category, e.confidence, e.summary = c.category, c.confidence, c.summary
     e.company, e.deadline = c.company, c.deadline

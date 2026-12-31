@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from app import auth, profile, tasks, usuario, vault
 from app.config import ROOT, get_settings
 from app.db import engine, get_session
+from app.agenda import visibles
 from app.models import (Answer, Application, ApplicationEvent, AppStatus, CalendarEvent, Company, Email, Job,
                         PortalAccount)
 
@@ -351,7 +352,7 @@ def resumen(s: Session = Depends(get_session)):
     return {
         "atencion": len(att),
         "vencen_72h": sum(1 for e in att if e.deadline and now <= e.deadline <= now + timedelta(hours=72)),
-        "agenda_7d": len(s.exec(select(CalendarEvent).where(CalendarEvent.start >= now,
+        "agenda_7d": len(s.exec(select(CalendarEvent).where(visibles(), CalendarEvent.start >= now,
                                                             CalendarEvent.start <= now + timedelta(days=7))).all()),
         "cola": len(s.exec(select(Job).where(Job.queue_state == "nuevo",
                                              col(Job.filter_status).in_(["apta", "por_verificar"]))).all()),
@@ -436,7 +437,7 @@ def correos(categoria: str | None = None, cuenta: str | None = None, q: str | No
 @app.get("/api/agenda")
 def agenda(dias: int = 21, s: Session = Depends(get_session)):
     now = datetime.now() - timedelta(hours=2)
-    return s.exec(select(CalendarEvent).where(CalendarEvent.start >= now,
+    return s.exec(select(CalendarEvent).where(visibles(), CalendarEvent.start >= now,
                                               CalendarEvent.start <= now + timedelta(days=dias))
                   .order_by(CalendarEvent.start)).all()
 

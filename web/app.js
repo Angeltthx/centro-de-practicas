@@ -742,9 +742,9 @@ async function hecho(id) { await api(`/correos/${id}/hecho`, { method: "POST" })
 // ---------- Agenda ----------
 loaders.agenda = async () => {
   const [evs] = await Promise.all([api("/agenda"), loadResumen()]);
-  let h = `<div class="page-head"><div><h1>Agenda</h1><div class="sub">Entrevistas y reuniones que llegaron por correo o que agregaste tú.</div></div>
+  let h = `<div class="page-head"><div><h1>Agenda</h1><div class="sub">Entrevistas, pruebas y reuniones de trabajo que llegaron por correo, y lo que agregues tú.</div></div>
     <div class="actions"><button class="btn primary" onclick="nuevoEvento()">${ic("plus")}Agregar evento</button></div></div><div class="panel">`;
-  if (!evs.length) h += empty("calendar", "No hay entrevistas agendadas", "Cuando una empresa te invite, el programa la agenda aquí sola.");
+  if (!evs.length) h += empty("calendar", "No hay compromisos de trabajo agendados", "Cuando una empresa te invite, el programa la agenda aquí sola.");
   let last = "";
   h += `<div class="list">`;
   for (const e of evs) {

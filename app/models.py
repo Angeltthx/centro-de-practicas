@@ -127,6 +127,7 @@ class CalendarEvent(SQLModel, table=True):
     email_id: Optional[int] = Field(default=None, foreign_key="email.id")
     application_id: Optional[int] = Field(default=None, foreign_key="application.id")
     confirmed: bool = False
+    tipo: Optional[str] = None                       # ver app/agenda.py; None = lo agregó el usuario
 
 
 class PortalAccount(SQLModel, table=True):
