@@ -1579,7 +1579,7 @@ async function mostrarEntrada(modo) {
     try { _primera = (await api("/auth/estado")).registro_abierto; } catch {}
     modo = _primera || _codigoUrl ? "registro" : "entrar";
   }
-  _modoAuth = modo;
+  _modoAuth = modo; ocultarClaves();
   const reg = modo === "registro", rec = modo === "recuperar", rest = modo === "restablecer";
   $("#auth-titulo").textContent = reg ? "Crea tu cuenta" : rec ? "Recupera tu contraseña" : rest ? "Pon una contraseña nueva" : "Entrar";
   $("#auth-sub").textContent = rec ? "Escribe el correo de tu cuenta y te mando un enlace para poner una contraseña nueva."
@@ -1598,6 +1598,13 @@ async function mostrarEntrada(modo) {
   $("#auth-cambiar").textContent = reg || rec ? "Ya tengo cuenta: entrar" : "¿Te invitaron? Crea tu cuenta";
   (reg ? $("#auth-nombre") : rest ? $("#auth-clave") : $("#auth-correo")).focus();
 }
+// Ojo de los campos de contraseña: muestra u oculta lo escrito.
+function verClave(b, ver = b.getAttribute("aria-pressed") !== "true") {
+  const t = `${ver ? "Ocultar" : "Mostrar"} ${b.dataset.que}`;
+  $("#" + b.getAttribute("aria-controls")).type = ver ? "text" : "password";
+  b.setAttribute("aria-pressed", ver); b.setAttribute("aria-label", t); b.title = t;
+}
+const ocultarClaves = () => document.querySelectorAll("#auth .ojo").forEach((b) => verClave(b, false));
 function authCambiar() { mostrarEntrada(_modoAuth === "entrar" ? "registro" : "entrar"); }
 async function authEnviar(ev) {
   ev.preventDefault();
@@ -1615,7 +1622,7 @@ async function authEnviar(ev) {
   if (_modoAuth === "restablecer") {
     if (datos.clave.length < 10) return falla("La contraseña debe tener al menos 10 caracteres.");
     if (datos.clave !== f.clave2.value) return falla("Las contraseñas no coinciden.");
-    b.disabled = true;
+    b.disabled = true; ocultarClaves();
     try { const u = await api("/auth/restablecer", { method: "POST", body: { token: _tokenUrl, clave: datos.clave } });
       f.reset(); history.replaceState(null, "", location.pathname); entrarAlPanel(u); toast("Contraseña nueva guardada"); }
     catch (e) { falla(await authErr(e)); } finally { b.disabled = false; }
@@ -1625,7 +1632,7 @@ async function authEnviar(ev) {
   if (reg && !_primera && !datos.codigo) return falla("Escribe el código de invitación.");
   if (reg && datos.clave.length < 10) return falla("La contraseña debe tener al menos 10 caracteres.");
   if (reg && datos.clave !== f.clave2.value) return falla("Las contraseñas no coinciden.");
-  b.disabled = true; err.hidden = true;
+  b.disabled = true; err.hidden = true; ocultarClaves();
   try {
     const u = await api(reg ? "/auth/registro" : "/auth/entrar", { method: "POST", body: datos });
     f.reset(); if (_codigoUrl) history.replaceState(null, "", location.pathname + location.hash); entrarAlPanel(u);

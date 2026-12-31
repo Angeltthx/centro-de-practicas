@@ -10,7 +10,7 @@
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <link rel="manifest" href="/static/manifest.webmanifest">
   <meta name="theme-color" content="#1e2a6b">
-  <link rel="stylesheet" href="/static/styles.css?v=28">
+  <link rel="stylesheet" href="/static/styles.css?v=29">
 </head>
 <body class="sin-sesion">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -61,9 +61,9 @@
         <div class="field" id="auth-f-correo"><label for="auth-correo">Correo</label>
           <input id="auth-correo" name="correo" type="email" autocomplete="username" required></div>
         <div class="field" id="auth-f-clave"><label for="auth-clave" id="auth-l-clave">Contraseña</label>
-          <input id="auth-clave" name="clave" type="password" autocomplete="current-password" required></div>
+          <div class="con-ojo"><input id="auth-clave" name="clave" type="password" autocomplete="current-password" required><button class="ojo" type="button" aria-controls="auth-clave" aria-pressed="false" aria-label="Mostrar la contraseña" title="Mostrar la contraseña" data-que="la contraseña" onclick="verClave(this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path class="raya" d="M4 4l16 16"/></svg></button></div></div>
         <div class="field" id="auth-f-clave2" hidden><label for="auth-clave2">Repite la contraseña</label>
-          <input id="auth-clave2" name="clave2" type="password" autocomplete="new-password"></div>
+          <div class="con-ojo"><input id="auth-clave2" name="clave2" type="password" autocomplete="new-password"><button class="ojo" type="button" aria-controls="auth-clave2" aria-pressed="false" aria-label="Mostrar la contraseña repetida" title="Mostrar la contraseña repetida" data-que="la contraseña repetida" onclick="verClave(this)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path class="raya" d="M4 4l16 16"/></svg></button></div></div>
         <div class="field" id="auth-f-codigo" hidden><label for="auth-codigo">Código de invitación</label>
           <input id="auth-codigo" name="codigo" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX"></div>
         <p id="auth-error" class="auth-error" role="alert" hidden></p>
@@ -140,6 +140,6 @@
   <div id="toast" class="toast" role="status" hidden></div>
   <script src="/static/demo.js?v=3"></script>
   <script src="/static/vistas.js?v=2"></script>
-  <script src="/static/app.js?v=38"></script>
+  <script src="/static/app.js?v=39"></script>
 </body>
 </html>
