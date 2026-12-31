@@ -92,7 +92,7 @@ def correr(session: Session) -> dict:
     from app import autopilot
     from app.jobs.run import search
     from app.portals import adapters
-    from app.queue import submit
+    from app.queue import repasar, submit
     cfg = autopilot.config()
     meta = int(cfg["max_por_dia"])
     previo = estado()
@@ -105,6 +105,13 @@ def correr(session: Session) -> dict:
         _set(estado="completa", fase="fin", fin=datetime.now().isoformat(timespec="seconds"),
              mensaje=f"Ya completaste la meta de hoy ({meta}).")
         return {"enviadas_hoy": autopilot.sent_today(session), "meta": meta}
+
+    # 0. Repasar las que quedaron trabadas: quitar las cerradas y reintentar las que fallaron por algo del momento
+    try:
+        _paso("Repasando las que quedaron pendientes…")
+        repasar(session)
+    except Exception:  # noqa: BLE001
+        log.exception("jornada: repaso")
 
     # 1. Buscar
     try:

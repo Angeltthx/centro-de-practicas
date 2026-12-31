@@ -301,3 +301,68 @@ def process_approved(session: Session, limit: int = 15) -> dict:
         st = submit(session, j)
         out[st] = out.get(st, 0) + 1
     return out
+
+
+# ---------------------------------------------------------------- repaso de las trabadas
+# Fallas del momento (página lenta, sesión caída, ventana cerrada por el sistema): vale la pena otro intento.
+# Nunca se reintenta si ya se le dio Enviar: podría quedar duplicada.
+REINTENTABLE_RE = re.compile(r"timeout|TargetClosed|paso que no reconozco|sesi[oó]n[^.]{0,40}(cerr|venci|iniciada)|net::ERR|"
+                             r"no lleg[oó]|no pude abrir|invalid url|transcript", re.I)
+NO_REINTENTAR_RE = re.compile(r"le di enviar|captcha|cerraste la ventana|se interrumpi[oó]|certificado de notas|no confirm[oó]", re.I)
+MAX_REINTENTOS = 2
+
+
+def _cerradas_en_linkedin(jobs: list[Job]) -> set[int]:
+    """De estas vacantes de LinkedIn, cuáles ya no aceptan solicitudes (solo mira la página)."""
+    from app.browser import browser, page_of
+    out: set[int] = set()
+    with browser("linkedin", headless=False, offscreen=True) as ctx:
+        page = page_of(ctx)
+        for j in jobs:
+            try:
+                page.goto(j.url, wait_until="domcontentloaded")
+                page.wait_for_timeout(2500)
+                if "login" not in page.url and "authwall" not in page.url and adapters._cerrada(page):
+                    out.add(j.id)
+            except Exception as e:  # noqa: BLE001
+                log.info("repaso %s: %s", j.id, e.__class__.__name__)
+    return out
+
+
+def repasar(session: Session, mirar=_cerradas_en_linkedin) -> dict:
+    """Antes de cada jornada: quita de «Abrir y llenar» las que la empresa ya cerró y vuelve a intentar (máximo dos
+    veces) las que fallaron por algo del momento. Así solo queda para la persona lo que de verdad la necesita."""
+    import json
+    from datetime import datetime
+    out = {"cerradas": 0, "reintentos": 0}
+    for j in session.exec(select(Job).where(Job.queue_state == "enviando")).all():
+        if ventanas().get(j.id, {}).get("estado") not in VIVAS:      # se apagó el PC a mitad de camino
+            j.queue_state, j.queue_note = "manual", "Se interrumpió mientras se llenaba: dale Abrir y llenar de nuevo"
+            session.add(j)
+    session.commit()
+    trabadas = [j for j in session.exec(select(Job).where(Job.queue_state.in_(["manual", "error"]))).all()
+                if ventanas().get(j.id, {}).get("estado") not in VIVAS]
+    en_li = [j for j in trabadas if "linkedin.com/jobs" in j.url]
+    cerradas = mirar(en_li) if en_li else set()
+    f = usuario.ruta("reintentos.json")
+    try:
+        veces = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        veces = {}
+    for j in trabadas:
+        nota = j.queue_note or ""
+        if j.id in cerradas or (j.closes_at and j.closes_at < datetime.now()):
+            j.queue_state, j.queue_note = "cerrada", "La empresa ya cerró esta vacante"
+            out["cerradas"] += 1
+        elif REINTENTABLE_RE.search(nota) and not NO_REINTENTAR_RE.search(nota) and veces.get(str(j.id), 0) < MAX_REINTENTOS:
+            from app.autopilot import _refilter
+            if not _refilter(session, j):            # otra ciudad o carrera: el filtro pudo cambiar desde que entró
+                out["descartadas"] = out.get("descartadas", 0) + 1
+                continue
+            veces[str(j.id)] = veces.get(str(j.id), 0) + 1
+            j.queue_state, j.queue_note = "aprobada", f"Reintento automático {veces[str(j.id)]} de {MAX_REINTENTOS}"
+            out["reintentos"] += 1
+        session.add(j)
+    session.commit()
+    f.write_text(json.dumps(veces), encoding="utf-8")
+    return out

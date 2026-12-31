@@ -422,7 +422,8 @@ def fill_page(page: Page, session: Session, cover_letter: str | None = None, use
                         loc.set_input_files(notas)
                         res.filled.append(label or "Certificado de notas")
                     elif f.get("required"):
-                        res.unanswered.append(label or "Certificado de notas (súbelo en tu perfil)")
+                        # el texto «certificado de notas» hace que la vacante se reintente sola al subirlo
+                        res.unanswered.append("Falta tu certificado de notas: súbelo en Tu perfil y se envía sola")
                     continue
                 # la hoja de vida ya está subida en esta página (cada vuelta del formulario la volvía a subir:
                 # en un Workday quedó 5 veces)

@@ -188,3 +188,100 @@ def test_detect_pandape_antes_que_computrabajo():
     assert detect_ats("https://empresa-sa.pandape.computrabajo.com/Detail/14234994") == "pandape"
     assert detect_ats("https://co.computrabajo.com/ofertas-de-trabajo/oferta") == "computrabajo"
     assert DONE_RE.search("¡Candidatura confirmada con éxito!")
+
+
+def test_ingles_con_las_opciones_de_linkedin():
+    en, es = ["Select an option", "None", "Conversational", "Professional", "Native or bilingual"], ["Ninguno", "Conversación", "Profesional", "Nativo o bilingüe"]
+    assert pick_option("B2 (Upper intermediate)", en) == "Conversational" and pick_option("B2", es) == "Conversación"
+    assert pick_option("C1 (Advanced)", en) == "Professional" and pick_option("A1 (Beginner)", en) is None
+    assert pick_option("B2", ["Basic", "Intermediate", "Advanced"]) == "Intermediate"
+
+
+def test_ya_graduado_sale_del_perfil(monkeypatch):
+    import re
+    from app.portals import answers as a
+    aplica = lambda q: bool(re.search(a.YA_GRADUADO_RE, a.norm_q(q)))  # noqa: E731
+    for q in ("Have you already graduated university or finished all classes and you are waiting for graduation? In other "
+              "words would this be your first job?*", "Have you completed your degree?", "¿Ya te graduaste?",
+              "¿Eres egresado?", "¿Has terminado todas las materias?"):
+        assert aplica(q), q
+    for q in ("Are you a student or recent graduate?", "¿Eres estudiante o recién graduado?", "What is your graduation date?",
+              "Will you have graduated by June?", "¿Eres bachiller graduado?", "Have you worked with Java?"):
+        assert not aplica(q), q
+    monkeypatch.setattr(a, "_get", lambda k: "En curso")
+    assert a._ya_graduado() == "No"
+    monkeypatch.setattr(a, "_get", lambda k: "Graduado")
+    assert a._ya_graduado() == "Sí"
+
+
+def test_repaso_quita_cerradas_y_reintenta_lo_del_momento(monkeypatch, tmp_path):
+    from sqlmodel import Session, SQLModel, create_engine
+    from app import queue as Q
+    from app.models import Job
+    monkeypatch.setattr(Q.usuario, "ruta", lambda *p: tmp_path.joinpath(*p))
+    monkeypatch.setattr(Q, "ventanas", lambda: {})
+    monkeypatch.setattr("app.autopilot._refilter", lambda s, j: True)
+    eng = create_engine(f"sqlite:///{tmp_path / 'r.db'}")
+    SQLModel.metadata.create_all(eng)
+    li = "https://www.linkedin.com/jobs/view/"
+    datos = {1: ("manual", "El formulario quedó en un paso que no reconozco"), 2: ("error", "TimeoutError: Page.click: Timeout"),
+             3: ("manual", "Le di Enviar pero la empresa no mostró una confirmación clara"),
+             4: ("manual", "Falta tu certificado de notas: súbelo en Tu perfil"), 5: ("enviando", None),
+             6: ("manual", "Magneto no confirmó la postulación (timeout)")}
+    with Session(eng) as s:
+        for i, (est, nota) in datos.items():
+            s.add(Job(id=i, source="linkedin", url=f"{li}{i}/", title="Practicante", company_name=f"E{i}", queue_state=est, queue_note=nota))
+        s.commit()
+        assert Q.repasar(s, mirar=lambda js: {1}) == {"cerradas": 1, "reintentos": 1}
+        est = {i: s.get(Job, i).queue_state for i in datos}
+        assert est == {1: "cerrada", 2: "aprobada", 3: "manual", 4: "manual", 5: "manual", 6: "manual"}
+        for _ in range(3):                         # nunca más de dos reintentos
+            j = s.get(Job, 2)
+            j.queue_state, j.queue_note = "error", "TimeoutError"
+            s.add(j)
+            s.commit()
+            Q.repasar(s, mirar=lambda js: set())
+        assert s.get(Job, 2).queue_state == "error"
+
+
+def test_paginas_cerradas_enlaces_cortos_y_motivos():
+    from types import SimpleNamespace as P
+    import pytest
+    from app.portals import adapters as A, forms
+    pag = lambda url, t="": P(url=url, inner_text=lambda _: t)  # noqa: E731
+    antes = {k: forms.VACANTE.get(k) for k in ("cargo", "texto")}
+    try:
+        forms.VACANTE.update(cargo="Practicante de Tecnología", texto="Envía tu hoja de vida a talento@empresa.co")
+        assert A._cerrada(pag("https://docs.google.com/forms/d/e/x/closedform"))
+        assert A._cerrada(pag("https://x.co", "El formulario Trainees ya no acepta respuestas"))
+        assert A._cerrada(pag("https://www.sutrabajo.com/todas-las-ofertas/?q=&l=bogota", "Vendedor Contador"))
+        assert not A._cerrada(pag("https://x.co/empleos/", "PRACTICANTE DE TECNOLOGIA\nAplicar"))
+        assert not A._cerrada(pag("https://x.co/empleos/123-practicante", "Aplicar"))
+        with pytest.raises(A.NeedsHuman, match="talento@empresa.co"):
+            A.apply(None, "publicacion:#abc", None)
+    finally:
+        forms.VACANTE.update(**{k: v or "" for k, v in antes.items()})
+    assert A.destino_lnkd('<a href="https://www.linkedin.com/help">x</a><a href="https://www.sutrabajo.com/o/1?a=1&amp;b=2">y</a>') \
+        == "https://www.sutrabajo.com/o/1?a=1&b=2"
+    assert "iniciar sesión" in A._motivo_trabado("https://login.ibm.com/authsvc/x")
+    assert "no reconozco" in A._motivo_trabado("https://jobs.x.com/apply")
+
+
+def test_pandape_trabajo_actual_y_resumen(monkeypatch):
+    from app import cv_builder
+    from app.portals import pandape as N
+    monkeypatch.setattr(N, "_p", lambda: {"experiencia": [{"empresa": "Acme CRM", "fin": None}, {"empresa": "Vieja SAS", "fin": "2025-01"}]})
+    assert N._es_actual("Acme") and not N._es_actual("Vieja") and not N._es_actual("Otra")
+    variante = next(iter(cv_builder.variantes()))
+    monkeypatch.setattr(cv_builder, "pick", lambda t: {"auto": variante})
+    assert len(N._perfil_texto("x")) > 40 and "<" not in N._perfil_texto("x")
+
+
+def test_filtro_municipios_de_otros_departamentos():
+    from app.jobs.filter import hard_filter
+    from app.jobs.sources import JobPosting
+    v = lambda loc, t="Practicante de Ingeniería de Sistemas": hard_filter(  # noqa: E731
+        JobPosting("linkedin", "u", t, "ACME", loc, description="Estudiante universitario de ingeniería de sistemas"))[0]
+    assert v("Floridablanca, Santander, Colombia") == "descartada" and v("Neiva, Huila") == "descartada"
+    assert v("Bogotá, Distrito Capital, Colombia") == "apta" and v("Chía, Cundinamarca") == "apta" and v("Colombia") == "apta"
+    assert v("Bogotá", "Practicante de Sistemas Banco Santander") == "apta"

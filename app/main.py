@@ -650,6 +650,8 @@ def preguntas(todas: bool = False, s: Session = Depends(get_session)):
     st = select(Answer).order_by(Answer.created_at.desc())
     if not todas:
         st = st.where(Answer.answer.is_(None))
+        from app.portals.answers import es_pregunta
+        return [a for a in s.exec(st).all() if es_pregunta(a.question_norm)]
     return s.exec(st).all()
 
 
@@ -663,7 +665,8 @@ def responder_pregunta(qid: int, data: dict = Body(...), s: Session = Depends(ge
     s.add(a)
     _sug().pop(qid, None)
     # las vacantes que quedaron manuales por preguntas sin respuesta vuelven a intentarse
-    for j in s.exec(select(Job).where(Job.queue_state == "manual", col(Job.queue_note).contains("Preguntas nuevas"))).all():
+    for j in s.exec(select(Job).where(Job.queue_state == "manual", or_(
+            col(Job.queue_note).contains("Preguntas nuevas"), col(Job.queue_note).contains("Pregunta nueva")))).all():
         j.queue_state = "aprobada"
         s.add(j)
     s.commit()

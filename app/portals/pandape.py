@@ -78,6 +78,12 @@ AREA_EXPERIENCIA = [  # cargo -> área en Pandapé
 ]
 
 
+def _es_actual(empresa: str) -> bool:
+    """¿El perfil dice que la persona sigue trabajando en esa empresa? (experiencia sin fecha de fin)"""
+    n = lambda t: set(re.findall(r"[a-z0-9]{4,}", (t or "").lower()))  # noqa: E731
+    return any(not x.get("fin") and n(empresa) & n(x.get("empresa")) for x in _p().get("experiencia") or [] if isinstance(x, dict))
+
+
 def _arreglar_importados(page: Page) -> None:
     """Lo que viene de Computrabajo a veces llega incompleto y Pandapé no deja seguir: área de cada experiencia,
     nombre de cada estudio y la carrera en curso."""
@@ -85,6 +91,11 @@ def _arreglar_importados(page: Page) -> None:
     for i in range(exps.count()):
         e = exps.nth(i)
         cargo = (e.locator("input[name$='.Job']").first.input_value() or "").lower()
+        # leído del PDF, el trabajo actual llega con la misma fecha de inicio y fin: se marca «Actualmente trabajo aquí»
+        empresa = e.locator("input[name$='.Company']").first
+        aqui = e.locator("input[type=checkbox][name$='.CurrentlyWorking']").first
+        if empresa.count() and aqui.count() and _es_actual(empresa.input_value()) and not aqui.is_checked():
+            aqui.evaluate("c => { c.click(); if (!c.checked) { c.checked = true; c.dispatchEvent(new Event('change', {bubbles: true})); } }")
         sel = e.locator("select[name$='.IdCategory1']").first
         if not sel.count():
             continue
@@ -131,30 +142,66 @@ def _perfil_texto(texto_vacante: str) -> str:
     try:
         from app import cv_builder
         v = cv_builder.pick(texto_vacante or "") or {}
-        t = re.sub(r"<[^>]+>", "", v.get("perfil") or "").replace("&amp;", "&")
-        return t.strip()
+        variante = cv_builder.variantes().get(v.get("auto")) or {}       # el texto está en la variante, no en la ranura
+        t = re.sub(r"<[^>]+>", "", variante.get("perfil") or "").replace("&amp;", "&").strip()
+        if not t:                                   # hojas de vida subidas por la persona: se arma con su perfil
+            from app.queue import _quien_soy
+            t = _quien_soy().strip()
+        return t
     except Exception:  # noqa: BLE001
         return ""
+
+
+def _importar(page: Page) -> None:
+    """Trae experiencia y estudios. Primero de Computrabajo; si pide otra contraseña (secure.computrabajo.com),
+    vuelve al formulario y los saca del PDF de la hoja de vida, que no necesita iniciar sesión."""
+    from app.portals.adapters import _avisar, _quitar_cookies
+    formulario = getattr(page, "_cp_pandape", None) or page.url   # /Apply abierto directo sale en blanco
+    page.click("#btnImportFromCT")
+    page.wait_for_timeout(7000)
+    if not es_pandape(page.url) or "/Account/Login" in page.url:
+        _avisar("paso", "Pandapé: Computrabajo pide otra contraseña; uso el PDF de tu hoja de vida")
+        page.goto(formulario, wait_until="domcontentloaded")
+        page.wait_for_timeout(3000)
+        _quitar_cookies(page)
+        _poner_correo(page)
+    _quitar_cookies(page)
+    vacio = lambda: not (page.locator("input[name=Name]").first.input_value() or "").strip()  # noqa: E731
+    if page.locator("input[name=Name]").count() and vacio() and page.locator("#CvInputFile").count():
+        cv = forms.cv_path()
+        if cv:
+            page.set_input_files("#CvInputFile", cv)
+            for _ in range(12):
+                page.wait_for_timeout(2000)
+                if page.locator("input[name=Name]").count() and not vacio():
+                    break
+            _quitar_cookies(page)
+
+
+def _poner_correo(page: Page) -> None:
+    if page.locator("#BtnSendEmail:visible").count():
+        page.fill("input[name=Email]", (_p().get("personal") or {}).get("correo_postulaciones", ""))
+        page.click("#BtnSendEmail")
+        page.wait_for_timeout(6000)
 
 
 def datos_personales(page: Page, texto_vacante: str = "") -> None:
     per = _p().get("personal") or {}
     if page.locator("#btnImportFromCT:visible").count() and not (page.locator("input[name=Name]").input_value() or "").strip():
-        page.click("#btnImportFromCT")             # trae experiencia, estudios, idiomas y habilidades de Computrabajo
-        page.wait_for_timeout(7000)
-        from app.portals.adapters import _quitar_cookies
-        _quitar_cookies(page)
+        _importar(page)
     _set(page, "Email", per.get("correo_postulaciones"))
-    _set(page, "Name", per.get("nombres"))
-    _set(page, "Surname", per.get("apellidos"))
+    _set(page, "Name", per.get("nombres"), forzar=True)          # leídos de un PDF llegan incompletos
+    _set(page, "Surname", per.get("apellidos"), forzar=True)
     fn = str(per.get("fecha_nacimiento") or "")
     m = re.match(r"(\d{4})-(\d{2})-(\d{2})", fn)
     bd = page.locator("input[name=BirthDate]:visible").first
     if m and bd.count() and not (bd.input_value() or "").strip():
-        bd.click()
-        bd.fill(f"{m.group(3)}/{m.group(2)}/{m.group(1)}")
+        bd.fill(f"{m.group(3)}/{m.group(2)}/{m.group(1)}")        # sin clic: la etiqueta flotante lo tapa
         page.keyboard.press("Escape")
         page.locator("body").click(position={"x": 5, "y": 5})
+        page.wait_for_timeout(300)
+        # el calendario a veces borra la fecha al cerrarse
+        _js_poner(page, "input[name=BirthDate]", f"{m.group(3)}/{m.group(2)}/{m.group(1)}")
     _elegir(page, "IdNationality", "Colombiano")
     _elegir(page, "IdIdentificationDocumentType", "Cédula de ciudadanía" if "dula" in str(per.get("tipo_documento", "")) else "")
     _elegir(page, "IdSex", per.get("genero") or "")
@@ -258,12 +305,11 @@ def llenar(page: Page, session: Session, cover: str | None, texto_vacante: str =
     if m:
         page.goto(f"{m.group(1)}/ApplyCT/{m.group(2)}", wait_until="domcontentloaded")
         page.wait_for_timeout(3000)
+    page._cp_pandape = page.url
     _quitar_cookies(page)
     if page.locator("#BtnSendEmail:visible").count():
         _avisar("paso", "Pandapé: poniendo tu correo…")
-        page.fill("input[name=Email]", (_p().get("personal") or {}).get("correo_postulaciones", ""))
-        page.click("#BtnSendEmail")
-        page.wait_for_timeout(6000)
+        _poner_correo(page)
         _quitar_cookies(page)
     if LISTO_RE.search(page.inner_text("body")[:8000]):
         return "enviada"

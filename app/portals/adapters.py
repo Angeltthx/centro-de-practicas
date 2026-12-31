@@ -44,7 +44,13 @@ CERRADA_RE = re.compile(
     r"|(this )?job (is )?no longer available|(job|posting) (has )?expired|this job has been closed"
     r"|(la )?oferta (ha )?(caducado|finalizado|vencido|expirado)|la oferta (ya )?no existe"
     r"|(vacante|oferta|convocatoria) (cerrada|finalizada|vencida)|position (has been )?(filled|closed)"
-    r"|proceso de selecci[oó]n (ha )?(finalizado|cerrado))", re.I)
+    r"|proceso de selecci[oó]n (ha )?(finalizado|cerrado)"
+    r"|(formulario|encuesta)[^\n]{0,80} (ya )?no (acepta|admite) (m[áa]s )?respuestas|no longer accepting responses"
+    r"|(page|job) you are looking for (doesn.?t|does not|no longer) exist)", re.I)
+# Formulario de Google cerrado: Google lo manda a /closedform
+CERRADA_URL_RE = re.compile(r"docs\.google\.com/forms/.*/closedform", re.I)
+# Si la oferta ya no existe, muchos portales redirigen a su buscador de empleos
+LISTADO_URL_RE = re.compile(r"/(todas-las-ofertas|ofertas-(de-)?(trabajo|empleo)|job-?search|search(-jobs)?|empleos|vacantes)/?(\?|$)", re.I)
 
 
 class VacanteCerrada(Exception):
@@ -53,9 +59,60 @@ class VacanteCerrada(Exception):
 
 def _cerrada(page: Page) -> bool:
     try:
-        return bool(CERRADA_RE.search(page.inner_text("body")[:8000]))
+        if CERRADA_URL_RE.search(page.url):
+            return True
+        texto = page.inner_text("body")
+        return bool(CERRADA_RE.search(texto[:8000])) or _es_listado(page.url, texto, forms.VACANTE.get("cargo"))
     except Exception:
         return False
+
+
+def _es_listado(url: str, texto: str, cargo: str | None) -> bool:
+    """La página de la vacante mandó a un buscador de empleos y el cargo ya no aparece: la oferta no existe."""
+    if not cargo or not LISTADO_URL_RE.search(url):
+        return False
+    from app.queue import _norm_txt
+    sin = lambda t: " ".join(_norm_txt(t).split())  # noqa: E731
+    return sin(cargo) not in sin(texto)
+
+
+CORTOS_RE = re.compile(r"^https?://(lnkd\.in|bit\.ly|tinyurl\.com|forms\.gle|t\.co|cutt\.ly)/", re.I)
+
+
+def destino_lnkd(html_text: str) -> str | None:
+    """lnkd.in muestra «este enlace te lleva fuera de LinkedIn» en vez de redirigir: saca el enlace real."""
+    from html import unescape
+    m = (re.search(r'data-tracking-control-name="external_url_click"[^>]*href="([^"]+)"', html_text)
+         or re.search(r'href="(https?://(?![^"/]*(?:linkedin\.com|licdn\.com|lnkd\.in))[^"]+)"', html_text))
+    return unescape(m.group(1)) if m else None
+
+
+def _enlace_real(url: str) -> str:
+    """Enlaces cortos (lnkd.in, bit.ly, forms.gle…) -> la página de verdad, para reconocer el portal."""
+    if not CORTOS_RE.match(url):
+        return url
+    import httpx
+    try:
+        r = httpx.get(url, follow_redirects=True, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
+        final = str(r.url)
+        if "lnkd.in" in final or "linkedin.com" in final:
+            final = destino_lnkd(r.text) or url
+        return final
+    except Exception as e:  # noqa: BLE001
+        log.info("enlace corto %s: %s", url, e.__class__.__name__)
+        return url
+
+
+LOGIN_URL_RE = re.compile(r"//(login|signin|auth|sso|accounts?|id|secure)\.|/(login|signin|sign-in|iniciar-sesion|accessmanagement|authsvc)", re.I)
+
+
+def _motivo_trabado(url: str) -> str:
+    """Por qué se detuvo, en palabras que sirvan: si quedó en un inicio de sesión se dice, no «paso que no reconozco»."""
+    host = urlparse(url).netloc
+    if LOGIN_URL_RE.search(url):
+        return (f"{host} pide iniciar sesión o crear una cuenta propia de esa empresa: dale Abrir y llenar, entra en la "
+                "ventana y el programa sigue con el formulario")
+    return f"El formulario de {host} quedó en un paso que no reconozco"
 
 
 def _envia_solo() -> bool:
@@ -146,6 +203,10 @@ VERIFICA_RE = re.compile(r"verify your (email|account)|verifica(r)? tu (correo|c
                          r"te enviamos un (correo|enlace)|we('ve| have) sent", re.I)
 
 
+SIN_VERIFICAR_RE = re.compile(r"verify your account before you sign in|account may need verification|"
+                              r"verifica(r)? tu cuenta antes de iniciar", re.I)
+
+
 def _claves_visibles(page: Page) -> int:
     try:
         return page.locator("input[type=password]:visible").count()
@@ -225,11 +286,15 @@ def _cuenta_en_pagina(page: Page, session: Session) -> bool:
         if getattr(page, "_cp_inicio", None) and _claves_visibles(page) == 0 and not _hay_campos(page):
             page.goto(page._cp_inicio, wait_until="domcontentloaded")
             _entrar_al_formulario(page)
+    falta_verificar = not crear and SIN_VERIFICAR_RE.search(page.inner_text("body")[:8000])
+    if falta_verificar:                            # la cuenta existe pero nunca se confirmó: se pide otro correo
+        inicio = datetime.now()
+        forms.click_any(page, r"^\s*(resend (account )?verification|reenviar (correo de )?verificaci[oó]n)")
     acc.status = "creada" if crear else "ok"
     acc.login_url = acc.login_url or page.url
     session.add(acc)
     session.commit()
-    if crear and VERIFICA_RE.search(page.inner_text("body")[:8000]):
+    if falta_verificar or crear and VERIFICA_RE.search(page.inner_text("body")[:8000]):
         _avisar("abierta", f"{host} mandó un correo para verificar la cuenta: lo estoy esperando (1 a 4 minutos)")
         link = accounts.wait_for_mail_link(session, inicio, "verificacion_cuenta", page.url, timeout_s=240, page=page)
         if not link:
@@ -612,7 +677,7 @@ def _wizard(page: Page, session: Session, cover: str | None, max_steps: int = 12
     if _done(page):
         return "enviada"
     _captura_form(page, "paso que no reconozco")
-    raise NeedsHuman("El formulario quedó en un paso que no reconozco", page.url)
+    raise NeedsHuman(_motivo_trabado(page.url), page.url)
 
 
 def _captcha_resuelto(page: Page) -> bool:
@@ -1084,6 +1149,11 @@ def linkedin_auto(session: Session, url: str, cover: str | None) -> str:
 
 
 def apply(session: Session, url: str, cover: str | None, interactive: bool = False, dry_run: bool = False) -> str:
+    if not url.startswith("http"):           # publicación sin enlace (se postula por correo o en la red social)
+        m = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]*\w", forms.VACANTE.get("texto") or "")
+        raise NeedsHuman(f"No tiene formulario: se postula enviando la hoja de vida a {m.group(0)}" if m else
+                         "La publicación no trae enlace para postularse: ábrela con «Ver vacante»")
+    url = _enlace_real(url)
     ats = detect_ats(url)
     if ats == "linkedin":
         if interactive:

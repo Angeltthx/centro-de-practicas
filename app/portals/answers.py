@@ -77,7 +77,23 @@ VINCULO_RE = (r"(famili|parient|conyuge|allegad).*(trabaj|labor|vincul|empresa|c
               r"(ex ?empleado|ex ?colaborador|former employee)|vinculo (laboral )?(con|previo)|"
               r"^si (has|ha|usted ha) (trabajado|laborado)|if you (have )?(previously )?worked (for|at)")
 
+# ¿Ya te graduaste / terminaste todas las materias? Lo dice el perfil, nunca la IA. No aplica si la pregunta también
+# vale para estudiantes («¿eres estudiante o recién graduado?») ni si es sobre una fecha futura.
+YA_GRADUADO_RE = (r"^(?!.*(student|estudiante|estudiando|studying|bachiller|high school|secundaria|will you|expect|antes de|before))"
+                  r"(have you|are you|did you|eres|estas|ya|te has|has)\b.{0,40}"
+                  r"(graduated|a graduate\b|(finished|completed) (all )?(of )?(your |the )?(classes|courses|coursework|studies|degree)|"
+                  r"graduad[oa]|graduaste|egresad[oa]|(terminaste|terminado|finalizaste|culminaste) (todas )?(tus |las |la )?(clases|materias|carrera|estudios))")
+
+
+def _ya_graduado() -> str:
+    return "No" if re.search(r"curso|estudiante|activo", str(_get("educacion.estado")), re.I) else "Sí"
+
+
 RULES: list[tuple[str, object]] = [
+    (YA_GRADUADO_RE, lambda: _ya_graduado()),
+    # «¿Qué carrera cursas y en qué semestre vas?»: las dos cosas, no solo la carrera
+    (r"(carrera|programa).{0,50}semestre|semestre.{0,50}(carrera|programa)",
+     lambda: f"{_get('educacion.carrera')}, semestre {_get('educacion.semestre')}"),
     (VINCULO_RE, lambda: _vinculo_empresa()),
     # ¿cómo te enteraste de la vacante? (Workday: «¿Cómo nos ha conocido?»)
     (r"como (nos )?(ha|has|haz) conocido|como te enteraste|como se entero|como supiste|how did you (hear|find|learn)|"
@@ -315,8 +331,14 @@ def guardada(session: Session, question: str) -> str | None:
     return row.answer if row and row.answer else None
 
 
+# Textos de la propia página (menús, trampas para robots) que se colaban como preguntas para responder
+RUIDO_RE = re.compile(r"robots only|^(change language|search jobs?|contact information|address line \d|link \d+|requisition|"
+                      r"type to add skills|verify new password|descripcion de rol|palabra clave|visible en mi hoja|"
+                      r"para completar la aplicacion)\b")
+
+
 def es_pregunta(q: str) -> bool:
-    return bool(q) and not NO_ES_PREGUNTA.match(q) and len(q.split()) >= 2
+    return bool(q) and not RUIDO_RE.search(q) and not NO_ES_PREGUNTA.match(q) and len(q.split()) >= 2
 
 
 def _remember(session: Session, raw: str, q: str) -> None:
@@ -424,7 +446,9 @@ def _llm_answer(question: str, field_type: str, options: list[str] | None) -> st
                "Usa estos datos del candidato y DEDUCE con sentido común lo que se sigue de ellos: "
                "si preguntan si trabajó en una empresa que no está en su experiencia, es No; "
                "si busca prácticas, tiene aval de la universidad y puede iniciar de inmediato; "
-               "si preguntan por un conocimiento afín a los que tiene, responde con su nivel real. "
+               "si preguntan por un conocimiento afín a los que tiene, responde con su nivel real; "
+               "si su educación está en curso NO se ha graduado ni ha terminado materias, y si tiene experiencia NO sería "
+               "su primer empleo. En una pregunta de sí o no con varias partes, responde Sí solo si es cierta para él. "
                "Nunca inventes experiencia, años, cargos, certificaciones ni niveles que no se deduzcan de los datos. "
                "Si de verdad no se puede saber (una opinión personal, un dato que no aparece ni se deduce), responde null. "
                "Responde un json con la clave answer (texto corto; si hay opciones, una de las opciones exactas; o null).\n"
@@ -459,8 +483,8 @@ def pick_option(answer_text: str, options: list[str]) -> str | None:
     if mcefr:
         nivel = mcefr.group(1)
         orden = {"a1": ["a1", "basic", "basico", "principiante"], "a2": ["a2", "basic", "basico", "elemental"],
-                 "b1": ["b1", "intermedi"], "b2": ["b2", "upper", "intermedio alto", "intermedio avanzado", "intermedio-avanzado", "intermedi"],
-                 "c1": ["c1", "avanzad", "advanced"], "c2": ["c2", "nativ", "native", "bilingue", "avanzad", "advanced"]}[nivel]
+                 "b1": ["b1", "intermedi", "conversa"], "b2": ["b2", "upper", "intermedio alto", "intermedio avanzado", "intermedio-avanzado", "intermedi", "conversa"],
+                 "c1": ["c1", "avanzad", "advanced", "professional", "profesional"], "c2": ["c2", "nativ", "native", "bilingue", "avanzad", "advanced"]}[nivel]
         for clave in orden:
             for o, n in normed:
                 if clave in n:
