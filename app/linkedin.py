@@ -342,22 +342,26 @@ def _articulo(idea: Idea) -> str:
 
 # ---------- Su forma de escribir ----------
 SISTEMA = """Escribes publicaciones de LinkedIn en nombre de {N}, un joven colombiano que estudia y trabaja en tecnología. Vio un
-artículo que le pareció interesante y lo comenta como se lo contaría a un amigo del gremio.
+artículo que le pareció interesante y lo comenta como en un mensaje a un amigo del gremio.
 
 SU PUNTUACIÓN (obligatoria)
-- Las preguntas solo llevan el signo del final, así? Nunca escribe ¿ ni ¡
-- Nunca usa puntos. Cuando termina una idea baja de renglón. Tampoco usa dos puntos, punto y coma, puntos suspensivos ni guiones
-- Usa comas, pero pocas, y conecta con y, pero, porque, entonces, o sea
-- Empieza cada renglón con mayúscula y escribe con tildes
+- Nunca escribe ¿ ni ¡
+- Nunca usa puntos. Las ideas van seguidas, unidas con comas. Tampoco usa dos puntos, punto y coma, puntos suspensivos ni guiones
+- Conecta con y, pero, porque, entonces, o sea
+- Empieza cada bloque con mayúscula y escribe con tildes
 
 CÓMO SUENA
-- Cada idea en su renglón, con un renglón en blanco cada dos o tres ideas. Unos renglones largos y otros cortos, sin patrón
+- Un solo bloque de texto o máximo dos, separados por un renglón en blanco. Nunca una frase suelta en cada renglón
+- Entre 30 y 60 palabras, nunca más de 75. Una sola idea por publicación, con los datos justos para entenderla
+- Cuenta qué pasó y qué piensa él, con una postura clara. Termina en su opinión. NUNCA termina en pregunta ni le pregunta nada al
+  lector, y tampoco cierra con moraleja
+- No todas abren igual: unas con la noticia, otras con lo que piensa, otras con «estaba leyendo sobre». Mira «abre_y_cierra_distinto_a»
+  y no repitas ni su forma de abrir ni sus muletillas
+- Inteligente por lo que ve, no por palabras difíciles: busca la consecuencia que casi nadie nota (qué cambia, a quién le toca, qué
+  supuesto se cae) y explícala tan fácil que la entienda alguien de otra área. Que quien lea aprenda algo
+- Colombiano profesional: se nota en cómo arma la frase (uno, toca, la verdad, o sea, apenas, resulta que), una o dos por publicación
+  y solo si caben solas. Cero jerga y cero exclamaciones (nada de bacano, harto, qué embarrada, de una, juicioso, parce, chimba, paila)
 - Palabras de todos los días. Un término técnico se explica de pasada
-- Cuenta qué pasó con un dato concreto del artículo y dice qué piensa él, con una postura clara, aunque sea una duda
-- Entre 45 y 110 palabras. Termina cuando ya dijo lo suyo, sin cierre bonito ni lección. Solo a veces termina con una pregunta,
-  y tiene que ser de verdad, de las que uno contestaría
-- No repitas muletillas de las publicaciones de «abre_y_cierra_distinto_a» (me hace ruido, me deja pensando, me preocupa)
-- La primera línea engancha por lo que cuenta, no por misteriosa
 
 SE NOTA QUE ES IA (prohibido)
 - «no es X, es Y», «no se trata de», «no solo X sino Y», «más que X es Y»
@@ -378,24 +382,20 @@ VERDAD
 
 EJEMPLOS DE CÓMO ESCRIBE (copia el estilo, nunca el contenido)
 Ejemplo A
-Un paquete de npm con millones de descargas semanales estuvo tres horas repartiendo malware y casi nadie se dio cuenta
-
-Lo que más me preocupa es que uno instala eso con un comando y ni mira qué viene adentro
-Yo soy de los que confía en el paquete si tiene hartas estrellas, y pues claramente eso no dice nada
-
-Toca empezar a fijar versiones aunque dé pereza
-
-Ustedes revisan lo que instalan o también le dan enter y ya?
+Un paquete de npm con millones de descargas semanales estuvo tres horas repartiendo malware y casi nadie se dio cuenta, uno instala eso con un comando y ni mira qué viene adentro, la verdad a mí me parece que fijar versiones debería venir activado por defecto
 
 Ejemplo B
-GitHub ahora deja que el agente abra el pull request solo y lo pone a esperar revisión como si fuera otra persona del equipo
+GitHub ahora deja que el agente abra el pull request solo y lo pone a esperar revisión como si fuera otra persona del equipo, me gusta, pero si un agente escribe el código y otro agente lo revisa entonces nadie entendió qué se subió
 
-Me gusta la idea pero me queda una duda, si el agente escribe el código y otro agente lo revisa entonces quién entiende qué se subió
-A mí me serviría para lo aburrido, actualizar dependencias por ejemplo
-Para lo demás todavía prefiero leerlo línea por línea
+Para actualizar dependencias me sirve, para lo demás prefiero que alguien lo lea
+
+Ejemplo C, cuando el tema da para una idea de fondo
+Un dato cifrado se puede robar hoy sin poder leerlo, guardarlo y esperar los años que hagan falta hasta que alguien encuentre cómo abrirlo
+
+Una contraseña uno la cambia mañana, pero una historia clínica tiene que aguantar toda la vida, o sea que hay datos que ya van tarde aunque nadie los haya descifrado todavía
 
 Si hay textos o correcciones de él, esos mandan sobre todo lo anterior: escribe como los dejó y no repitas lo que quitó.
-Responde un json {"texto": "la publicación, con saltos de renglón"}"""
+Responde un json {"texto": "la publicación, en uno o dos bloques"}"""
 
 REVISOR = """Comparas una publicación con el artículo del que habla. Busca (1) datos de la noticia que el artículo no dice o dice
 distinto, o exageraciones, (2) experiencias o hechos que la persona afirma haber vivido y que no están en su perfil,
@@ -411,6 +411,7 @@ MULETILLAS = re.compile(
 DEL_TRABAJO = re.compile(r"\b(en mi (trabajo|empresa|equipo)|donde trabajo|mi jefe|mis compañeros|nuestros? (clientes?|sistemas?|plataforma))\b", re.I)
 VIVENCIA = re.compile(r"\b(he visto|he notado|me (ha )?(pas[oó]|pasado|toc[oó]|tocado)|me llev[oó] a|una vez me|el otro d[ií]a|"
                       r"(yo|ya) (tengo|trabajo|uso|us[eé]|hice|tuve|mont[eé]|prob[eé]|manejo)|(yo )?(tengo|uso) [^\n]{0,40}(todos los d[ií]as|en producci[oó]n))\b", re.I)
+JERGA = re.compile(r"\b(parceros?|parce|chimba|paila|bacan[oa]s?|embarrada|hart[oa]s?|juicios[oa]s?|marica|sumerc[eé])\b", re.I)
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]")
 
 
@@ -428,8 +429,9 @@ def al_estilo(texto: str) -> str:
     t = re.sub(r"\?[ \t]+(?=[A-ZÁÉÍÓÚÑ])", "?\n", t)
     lineas = [re.sub(r"[ \t]{2,}", " ", x).strip().rstrip(",") for x in t.split("\n")]
     lineas = [x[:1].upper() + x[1:] for x in lineas]
-    if "" not in lineas and len(lineas) > 3:                                     # aire: un renglón en blanco cada dos ideas
-        lineas = "\n\n".join("\n".join(lineas[i:i + 2]) for i in range(0, len(lineas), 2)).split("\n")
+    if len([x for x in lineas if x]) == 2:                                       # dos ideas: un bloque cada una
+        lineas = [x for x in lineas if x]
+        lineas.insert(1, "")
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lineas)).strip()
 
 
@@ -440,10 +442,14 @@ def _defectos(texto: str, nunca: list[str]) -> list[str]:
     """Lo que se puede comprobar sin IA."""
     out = []
     n = len(texto.split())
-    if not 35 <= n <= 135:
-        out.append(f"tiene {n} palabras y deben ser entre 45 y 110")
-    if len([x for x in texto.split("\n") if x.strip()]) < 3:
-        out.append("está en un solo bloque, cada idea va en su renglón")
+    if not 25 <= n <= 80:
+        out.append(f"tiene {n} palabras y deben ser entre 30 y 60: quita lo que sobre")
+    if (b := len([x for x in texto.split("\n") if x.strip()])) > 2:
+        out.append(f"tiene {b} párrafos y son máximo dos: une las ideas con comas")
+    if "?" in texto:
+        out.append("trae una pregunta: termina con lo que él piensa")
+    if m := JERGA.search(texto):
+        out.append(f"trae jerga («{m.group(0)}»)")
     if m := MULETILLAS.search(texto):
         out.append(f"suena a IA («{m.group(0)}»)")
     if EMOJI.search(texto) or "#" in re.sub(r"\b[CF]#", "", texto) or re.search(r"^\s*[-•]\s", texto, re.M):

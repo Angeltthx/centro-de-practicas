@@ -12,9 +12,8 @@ from sqlmodel import select
 from app import linkedin, linkedin_api, llm, profile, usuario
 from app.linkedin import Idea, Publicacion
 
-BUENO = "\n".join(["Un paquete muy usado estuvo tres horas repartiendo malware y casi nadie se enteró",
-                   "A mí me da cosa porque uno instala eso con un comando y ni mira qué viene adentro",
-                   "Toca fijar versiones aunque dé pereza", "Ustedes revisan lo que instalan o le dan enter y ya?"])
+BUENO = ("Un paquete muy usado estuvo tres horas repartiendo malware y casi nadie se enteró, uno instala eso con un comando y ni mira "
+         "qué viene adentro, la verdad a mí me parece que toca fijar versiones aunque dé pereza")
 
 
 @pytest.fixture
@@ -38,7 +37,7 @@ def ia(monkeypatch):
 
 def test_al_estilo():
     f = linkedin.al_estilo
-    assert f("¿Lo han probado? ¡Es muy bueno!") == "Lo han probado?\nEs muy bueno"
+    assert f("¿Lo han probado? ¡Es muy bueno!") == "Lo han probado?\n\nEs muy bueno"
     assert f("Salió ayer. Me gustó mucho. Lo voy a probar.") == "Salió ayer\nMe gustó mucho\nLo voy a probar"
     assert f("Hay algo raro: nadie avisó; ni ellos…") == "Hay algo raro, nadie avisó, ni ellos"
     assert f("Python 3.14 salió a las 10:30 con Node.js, ver https://a.co/b.") == "Python 3.14 salió a las 10:30 con Node.js, ver https://a.co/b"
@@ -51,7 +50,8 @@ def test_defectos():
     assert "Acme Uno" in d(BUENO + "\nEn acme uno pasa", ["Acme Uno"])[0]
     for malo in ("\nNo es un problema técnico, es de confianza", "\nEsto es crucial", "\n#seguridad", "\nEn mi trabajo pasa", "\nHe visto varios", "\nYo tengo eso montado"):
         assert len(d(BUENO + malo, [])) == 1, malo
-    assert "bloque" in d(BUENO.replace("\n", " "), [])[0]
+    assert "párrafos" in d(BUENO + "\n\nOtra idea\n\nY otra", [])[0] and "pregunta" in d(BUENO + "\n\nUstedes qué hacen?", [])[0]
+    assert "jerga" in d(BUENO + "\n\nQué embarrada", [])[0] and "palabras" in d("Muy corta", [])[0]
 
 
 def todas(s):
