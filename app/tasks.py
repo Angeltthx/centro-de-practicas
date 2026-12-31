@@ -105,6 +105,11 @@ def t_linkedin(s: Session) -> str:
     return linkedin.preparar(s)
 
 
+def t_personas(s: Session) -> str:
+    from app import personas
+    return personas.preparar(s)
+
+
 
 def t_conexiones(s: Session) -> str:
     from app import connections
@@ -121,6 +126,7 @@ TASKS = {
     "conexiones": ("Revisar conexiones", t_conexiones),
     "recordatorios": ("Recordatorios de pruebas", t_recordatorios),
     "linkedin": ("Buscar temas y escribir los borradores de LinkedIn", t_linkedin),
+    "personas": ("Buscar personas para conectar en LinkedIn", t_personas),
     "piloto": ("Piloto automático: aprobar vacantes afines", t_piloto),
     "jornada": ("Jornada diaria: buscar y postularse hasta la meta", t_jornada),
 }
@@ -170,7 +176,7 @@ def puede_correr(name: str) -> tuple[bool, str]:
         if vault.get_secret("gmail_app_password") or usuario.ruta("sessions", "outlook").exists():
             return True, ""
         return False, "sin correo conectado"
-    if name == "linkedin":                         # solo quien ya usa esa sección
+    if name in ("linkedin", "personas"):                         # solo quien ya usa esa sección
         from app import linkedin
         return linkedin.activo(), "no usa la sección LinkedIn"
     if name in ("jornada", "buscar", "piloto"):
@@ -304,6 +310,7 @@ def start_scheduler() -> BackgroundScheduler:
                 next_run_time=ahora + timedelta(minutes=2))
     # LinkedIn: cada mañana mira qué hay nuevo y completa los borradores; lo aprobado sale a su hora
     sch.add_job(_para_todos, "cron", hour=7, args=["linkedin"], id="linkedin")
+    sch.add_job(_para_todos, "cron", hour=7, minute=10, args=["personas"], id="personas")
     _publicar_linkedin(solo_revisar=True)
     sch.add_job(_publicar_linkedin, "interval", minutes=2, id="linkedin_publicar",
                 next_run_time=ahora + timedelta(seconds=40))

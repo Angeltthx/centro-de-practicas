@@ -79,7 +79,7 @@ const STATUS_COLOR = { enviada: "#5b8cff", vista: "#b98cff", prueba: "#ffb547", 
   rechazada: "#ff6b6b", sin_respuesta: "#8692b0", retirada: "#5d6886" };
 const STATUS_TONE = { vista: "blue", prueba: "warn", entrevista: "ok", oferta: "ok", rechazada: "bad" };
 const TAREA_TXT = { correo: "Leyendo correo", clasificar: "Clasificando", buscar: "Buscando vacantes", rues: "Verificando empresas",
-  postular: "Enviando postulaciones", estados: "Revisando estados", piloto: "Aprobando vacantes", jornada: "Jornada de postulaciones", conexiones: "Revisando conexiones", linkedin: "Buscando temas y escribiendo" };
+  postular: "Enviando postulaciones", estados: "Revisando estados", piloto: "Aprobando vacantes", jornada: "Jornada de postulaciones", conexiones: "Revisando conexiones", linkedin: "Buscando temas y escribiendo", personas: "Buscando personas para conectar" };
 const FILTRO_TXT = { apta: "Apta", por_verificar: "Por verificar", confidencial: "Confidencial", descartada: "Descartada" };
 const COLA_TXT = { nuevo: "Nueva", aprobada: "Aprobada", enviada: "Enviada", manual: "Necesita tu clic", error: "Error", descartada: "Descartada" };
 

@@ -34,8 +34,8 @@ const SILUETA = {
     <div class="grid g-main mt"><div class="panel">${skTitulo(170)}<div class="panel-b">${skBarras()}</div></div>
       <div class="panel">${skTitulo(90)}<div class="panel-b">${skMedidas(6)}</div></div></div>`,
   bandeja: () => `${skCabeza([140])}${skLista(6)}`,
-  linkedin: () => `${skCabeza([110])}<div class="grid g-main"><div class="panel"><div class="li-dias">${skVeces(3, () => sk("33%", 46, "bt"))}</div>
-      <div class="li-post">${sk(260, 13)}<div class="li-txt">${["94%", "88%", "52%", "0", "91%", "70%", "0", "64%"].map((w) => sk(w, 13)).join("")}</div>${sk(200, 34, "bt")}</div></div>
+  linkedin: () => `${skCabeza([110])}<div class="grid g-main"><div class="stack"><div class="panel"><div class="li-dias">${skVeces(3, () => sk("33%", 46, "bt"))}</div>
+      <div class="li-post">${sk(260, 13)}<div class="li-txt">${["94%", "88%", "52%", "0", "91%", "70%", "0", "64%"].map((w) => sk(w, 13)).join("")}</div>${sk(200, 34, "bt")}</div></div><div class="panel li-gente">${skTitulo(170)}<div class="li-fila" style="overflow:hidden">${skVeces(4, () => `<div class="li-per">${sk(84, 84, "sk-r")}<b>${sk(110, 14)}</b>${sk(130, 11)}<p>${sk(140, 11)}</p>${sk("100%", 34, "bt")}</div>`)}</div></div></div>
     <div class="stack"><div class="panel">${skTitulo(90)}<div class="panel-b">${skVeces(3, () => `<div class="sk-campo">${sk("100%", 34, "bt")}</div>`)}</div></div><div class="panel">${skTitulo(160)}${skVeces(3, (i) => `<div class="li-idea">${sk(skAncho(i), 14)}<p>${sk(skAncho(i + 2), 11)}</p><div class="acts">${sk(130, 30, "bt")}</div></div>`)}</div></div></div>`,
   preguntas: () => `${skCabeza([], true)}<div class="panel"><div class="list">${skVeces(4, (i) => skItem(i))}</div></div>`,
   piloto: () => `${skCabeza([160], true)}<div class="grid g-main"><div class="stack">

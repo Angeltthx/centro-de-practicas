@@ -76,7 +76,10 @@
     "/empresas": [{ id: 1, name: "Banco Cóndor", nit: "900000000", rues_status: "activa" }, { id: 2, name: "Fluido Tech", nit: null, rues_status: null }],
   };
   const dia = (n) => at(n).slice(0, 10);
-  const linkedin = { faltan: 0, preparando: false, error: null, ia: true, perfil: null, vigilado: at(0, 7),
+  const gente = [["Persona Uno", "Ingeniera de seguridad en la nube", "Trabaja en ciberseguridad, justo lo que estudias"], ["Persona Dos", "Reclutador de tecnología", "Busca perfiles de desarrollo en Colombia"], ["Persona Con Un Nombre Bien Largo", "Líder técnico de backend con Python", "Lidera un equipo y usa tus mismas herramientas"],
+    ["Persona Cuatro", "Ingeniero de IA", "Pone modelos nuevos a trabajar en productos reales"], ["Persona Cinco", "Fundadora de una startup", "Está armando equipo de tecnología"], ["Persona Seis", "Analista de datos", "Hace proyectos parecidos a los tuyos"], ["Persona Siete", "DevOps", "Trabaja con AWS y contenedores"]]
+    .map(([nombre, cargo, por_que], i) => ({ id: i + 1, nombre, cargo, por_que, mensaje: "Hola, vi en qué trabajas y me gustaría tenerte en mi red", foto: false, url: "https://www.linkedin.com/" }));
+  const linkedin = { personas: { nuevas: gente.slice(0, 6), enviadas: gente.slice(6), semana: 1, buscando: false, buscado: true, error: null }, faltan: 0, preparando: false, error: null, ia: true, perfil: null, vigilado: at(0, 7),
     rutina: [{ dia: 0, hora: "09:00" }, { dia: 2, hora: "09:00" }, { dia: 4, hora: "17:30" }], conexion: { ok: false, app: false, nombre: null, dias: null },
     pendientes: [
       { id: 1, cuando: at(2), tema: "Un modelo abierto que corre en el portátil", estado: "borrador", fuente_titulo: "Titular de ejemplo", fuente_url: "https://example.com", aviso: null,

@@ -45,7 +45,7 @@ async function cargarLinkedin() {
   if (!d.pendientes.some((p) => p.id === liSel)) liSel = (d.pendientes.find((p) => p.estado === "borrador") || d.pendientes[0])?.id ?? null;
   liPintar();
   clearTimeout(_liT);
-  if (d.preparando) _liT = setTimeout(function otra() {
+  if (d.preparando || d.personas.buscando) _liT = setTimeout(function otra() {
     if (_tab !== "linkedin") return;
     if ($("#modal").open) _liT = setTimeout(otra, 4000); else cargar("linkedin");
   }, 4000);
@@ -63,6 +63,7 @@ function liPintar() {
       <div class="panel">${p ? `<div class="li-dias" role="group" aria-label="Tus próximas publicaciones">${d.pendientes.map((x, i) => `<button aria-pressed="${x.id === liSel}" onclick="liVer(${x.id})">Post ${i + 1}<small>${liMay(DIAS_C[d_(x).getDay()])} ${d_(x).getDate()} ${MESES[d_(x).getMonth()]}, ${hora(x.cuando)}</small>${x.estado === "aprobada" ? `${ic("check")}<span class="sr">aprobada</span>` : ""}</button>`).join("")}</div>${liPost(p)}`
         : `${empty("megafono", d.preparando ? "Estoy leyendo noticias de tu área" : "No hay publicaciones listas",
             d.preparando ? "Escojo lo más interesante y te lo escribo. Tardo cerca de un minuto." : "Busco qué está pasando en tu área y te dejo tres borradores para leer.")}<div class="li-cta">${d.ideas.length ? "" : buscar("primary")}</div>`}</div>
+      ${liGente(d)}
       ${d.publicadas.length ? `<div class="panel"><div class="panel-h"><h2>Ya publicadas <span class="count">${d.publicadas.length}</span></h2></div>
         <div class="list">${d.publicadas.map((x) => `<details class="li-hecha"><summary><b>${esc(x.tema)}</b><span class="muted">${fmtDate(x.publicada_at)}</span></summary><div class="li-txt">${esc(x.texto)}</div>${/^urn:li:[\w:]+$/.test(x.urn || "") ? `<a href="https://www.linkedin.com/feed/update/${x.urn}/" target="_blank" rel="noopener">Verla en LinkedIn</a>` : ""}</details>`).join("")}</div></div>` : ""}
     </div>
@@ -73,6 +74,53 @@ function liPintar() {
     <div class="panel"><div class="panel-h"><h2>Más temas que encontré</h2>${d.vigilado ? `<span class="muted meta">${hace(d.vigilado)}</span>` : ""}</div>
       ${d.ideas.length ? d.ideas.map(liIdea).join("") : empty("search", "Nada nuevo por ahora", "Reviso cada mañana a las 7.")}</div></div></div>`;
 }
+
+// ---------- Personas para conectar: tarjetas con foto, como las sugerencias de Instagram ----------
+const liCara = (p) => (p.foto ? `<img src="/api/linkedin/personas/${p.id}/foto" alt="" width="84" height="84" loading="lazy">`
+  : `<span class="li-cara" aria-hidden="true">${esc(p.nombre.split(/\s+/).slice(0, 2).map((x) => [...x][0]).join("").toUpperCase())}</span>`);
+const liPersona = (p) => `<li class="li-per" id="li-per-${p.id}"><button class="li-x" aria-label="Quitar a ${esc(p.nombre)}" title="Quitar" onclick="liPerQuitar(${p.id})">${ic("x")}</button>
+    ${liCara(p)}<b title="${esc(p.nombre)}">${esc(p.nombre)}</b><span class="li-cargo">${esc(p.cargo)}</span><p>${esc(p.por_que)}</p>
+    <a class="btn primary" href="${liUrl(p.url)}" target="_blank" rel="noopener" onclick="liPerConectar(${p.id})">Conectar</a>
+    <button class="enlace" onclick="liPerNota(${p.id})">Copiar mensaje</button></li>`;
+function liGente(d) {
+  const g = d.personas, n = g.nuevas.length;
+  const buscar = g.buscando ? `<button class="btn sm" disabled><span class="spin" aria-hidden="true"></span>Buscando…</button>`
+    : n < 12 ? `<button class="btn sm" ${d.ia ? "" : "disabled"} onclick="liPerBuscar(this)">${ic("search")}Buscar más</button>` : "";
+  return `<div class="panel li-gente"><div class="panel-h"><h2>Personas para conectar${n ? ` <span class="count">${n}</span>` : ""}</h2><div class="acts">${g.enviadas.length ? `<button class="btn sm ghost" onclick="liPerEnviadas()">Ya conectaste (${g.enviadas.length})</button>` : ""}${buscar}</div></div>
+    ${n ? `<ul class="li-fila" tabindex="0" aria-label="Personas sugeridas">${g.nuevas.map(liPersona).join("")}</ul>`
+      : `<p class="li-ayuda li-sin">${g.buscando ? "Estoy buscando gente de tu área en Colombia. Tardo cerca de un minuto." : g.error ? `La última búsqueda falló. ${esc(g.error).slice(0, 140)}` : g.buscado ? "No hay más por ahora. Busco de nuevo cada mañana." : "Te muestro gente de tu área y personas que contratan, tú decides con quién conectar."}</p>`}
+    ${g.espera && n < 12 && !g.buscando ? `<p class="li-ayuda li-sin">Ya usé las búsquedas gratis de esta hora. Prueba Buscar más en un rato, o espera a mañana que busco solo.</p>` : ""}
+    ${g.semana >= 20 ? `<p class="li-ayuda li-sin">Llevas ${g.semana} esta semana. Mejor sigue la otra, LinkedIn limita a quien manda muchas seguidas.</p>` : ""}</div>`;
+}
+const liPerPut = (id, estado) => liTry(() => api(`/linkedin/personas/${id}`, { method: "PUT", body: { estado } }));
+// Saca la tarjeta de una vez y deja la fila donde estaba
+async function liPerSacar(id, estado) {
+  const p = LI.personas.nuevas.find((x) => x.id === id); if (!p) return;
+  if (!(await liPerPut(id, estado))) return;
+  const g = LI.personas, x = $(".li-fila")?.scrollLeft || 0;
+  g.nuevas = g.nuevas.filter((q) => q.id !== id);
+  if (estado === "enviada") { g.enviadas.unshift({ ...p, enviada_at: new Date().toISOString() }); g.semana++; }
+  $(".li-gente").outerHTML = liGente(LI);
+  const f = $(".li-fila"); if (f) { f.scrollLeft = x; f.focus({ preventScroll: true }); }
+  return p;
+}
+async function liPerConectar(id) { if (await liPerSacar(id, "enviada")) toast("Dale Conectar en su perfil. Si no la mandaste, devuélvela en Ya conectaste"); }
+const liPerQuitar = (id) => liPerSacar(id, "quitada");
+async function liPerNota(id) {
+  const p = LI.personas.nuevas.find((x) => x.id === id);
+  try { await navigator.clipboard.writeText(p.mensaje); toast(`Copiado. ${p.mensaje}`); }
+  catch { modal(`<h3>Mensaje para ${esc(p.nombre)}</h3><p>${esc(p.mensaje)}</p>`); }
+}
+async function liPerBuscar(b) {
+  b.disabled = true;
+  if (await liTry(() => api("/linkedin/personas", { method: "POST" }), "Buscando gente de tu área")) setTimeout(() => cargar("linkedin"), 600); else b.disabled = false;
+}
+function liPerEnviadas() {
+  modal(`<h3>Ya conectaste</h3><div class="s">Las que abriste para conectar. Si no alcanzaste a mandar alguna, devuélvela.</div>
+    <ul class="li-env">${LI.personas.enviadas.map((p) => `<li>${liCara(p)}<div><a href="${liUrl(p.url)}" target="_blank" rel="noopener">${esc(p.nombre)}</a><span>${esc(p.cargo)}</span></div><button class="btn sm" onclick="liPerVolver(${p.id})">Devolver</button></li>`).join("")}</ul>`);
+}
+async function liPerVolver(id) { if (await liPerPut(id, "nueva")) { $("#modal").close(); cargar("linkedin"); } }
+
 function liVer(id) { liSel = id; liPintar(); $(`.li-dias [aria-pressed="true"]`)?.focus({ preventScroll: true }); }
 
 const liTry = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok); return r ?? true; } catch (e) { toast(_errTxt(e).slice(0, 140)); return null; } };

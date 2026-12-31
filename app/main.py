@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, col, or_, select
 from starlette.concurrency import run_in_threadpool
 
-from app import auth, linkedin, linkedin_api, profile, tasks, usuario, vault
+from app import auth, linkedin, linkedin_api, personas, profile, tasks, usuario, vault
 from app.config import ROOT, get_settings
 from app.db import engine, get_session
 from app.agenda import visibles
@@ -392,7 +392,7 @@ def _linkedin_ia(fn):
 
 @app.get("/api/linkedin")
 def linkedin_panel(s: Session = Depends(get_session)):
-    return linkedin.panel(s)
+    return {**linkedin.panel(s), "personas": personas.panel(s)}
 
 
 @app.put("/api/linkedin/ajustes")
@@ -435,6 +435,31 @@ def linkedin_perfil(data: dict = Body(...)):
 @app.post("/api/linkedin/preparar")
 def linkedin_preparar():
     return {"iniciada": tasks.run_async("linkedin")}
+
+
+@app.post("/api/linkedin/personas")
+def linkedin_buscar_personas():
+    return {"iniciada": tasks.run_async("personas")}
+
+
+@app.put("/api/linkedin/personas/{pid}")
+def linkedin_persona(pid: int, data: dict = Body(...), s: Session = Depends(get_session)):
+    try:
+        personas.cambiar(s, pid, str(data.get("estado") or ""))
+    except LookupError:
+        raise HTTPException(404)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.get("/api/linkedin/personas/{pid}/foto")
+def linkedin_persona_foto(pid: int, s: Session = Depends(get_session)):
+    try:
+        b, tipo = personas.foto(s, pid)
+    except LookupError:
+        raise HTTPException(404)
+    return Response(b, media_type=tipo, headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.put("/api/linkedin/rutina")
